@@ -1,3 +1,31 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Common Commands
+
+### Development
+- `composer run dev` - Start the development server (runs Laravel, Vite, Queue worker, and Pail logs concurrently)
+- `php artisan serve` - Start Laravel development server only
+- `npm run dev` - Start Vite development server only
+
+### Building
+- `npm run build` - Build assets for production with Vite
+
+### Testing
+- `php artisan test --compact` - Run all tests
+- `php artisan test --compact tests/Feature/ExampleTest.php` - Run tests in a specific file
+- `php artisan test --compact --filter=testName` - Run a specific test by name
+
+### Code Quality
+- `vendor/bin/pint --dirty` - Run Laravel Pint on modified files (run before finalizing changes)
+- `vendor/bin/pint` - Run Laravel Pint on all files
+
+### Setup
+- `composer run setup` - Initial project setup (install dependencies, create .env, generate key, migrate, build assets)
+
+---
+
 <laravel-boost-guidelines>
 === foundation rules ===
 
