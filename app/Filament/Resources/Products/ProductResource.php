@@ -11,7 +11,9 @@ use App\Services\Exceptions\WhatsAppApiException;
 use App\Services\WhatsAppCatalogService;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Filament\Forms\Components\Textarea;
@@ -72,10 +74,10 @@ class ProductResource extends Resource
                             ->label('Sync Status')
                             ->disabled()
                             ->formatStateUsing(fn (?string $state): string => $state ? ucfirst($state) : 'Not synced')
-                            ->suffixIcon(fn (?string $state): string => match ($state) {
-                                'synced' => Heroicon::SolidCheckCircle,
-                                'pending' => Heroicon::SolidClock,
-                                'failed' => Heroicon::SolidExclamationCircle,
+                            ->suffixIcon(fn (?string $state): Heroicon => match ($state) {
+                                'synced' => Heroicon::CheckCircle,
+                                'pending' => Heroicon::Clock,
+                                'failed' => Heroicon::ExclamationCircle,
                                 default => Heroicon::OutlinedMinusCircle,
                             })
                             ->suffixIconColor(fn (?string $state): string => match ($state) {
@@ -112,10 +114,10 @@ class ProductResource extends Resource
                 TextColumn::make('stock'),
                 IconColumn::make('sync_status')
                     ->label('WhatsApp')
-                    ->icon(fn (?string $state): string => match ($state) {
-                        'synced' => Heroicon::SolidCheckCircle,
-                        'pending' => Heroicon::SolidClock,
-                        'failed' => Heroicon::SolidExclamationCircle,
+                    ->icon(fn (?string $state): Heroicon => match ($state) {
+                        'synced' => Heroicon::CheckCircle,
+                        'pending' => Heroicon::Clock,
+                        'failed' => Heroicon::ExclamationCircle,
                         default => Heroicon::OutlinedMinusCircle,
                     })
                     ->color(fn (?string $state): string => match ($state) {
@@ -140,6 +142,10 @@ class ProductResource extends Resource
                     ->icon(Heroicon::ArrowPath)
                     ->color('primary')
                     ->visible(function (Product $record): bool {
+                        if ($record->sync_status === 'synced') {
+                            return false;
+                        }
+
                         $credentials = $record->company?->credentials ?? [];
 
                         return ! empty($credentials['access_token']);
@@ -182,6 +188,8 @@ class ProductResource extends Resource
                                 ->send();
                         }
                     }),
+                EditAction::make(),
+                DeleteAction::make(),
             ])
             ->bulkActions([
                 DeleteBulkAction::make(),

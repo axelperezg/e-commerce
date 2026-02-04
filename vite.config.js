@@ -11,6 +11,7 @@ export default defineConfig({
         tailwindcss(),
     ],
     server: {
+        host: '6eca9f5c71df.ngrok-free.app',
         watch: {
             ignored: ['**/storage/framework/views/**'],
         },

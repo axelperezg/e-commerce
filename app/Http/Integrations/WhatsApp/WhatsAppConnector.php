@@ -2,7 +2,7 @@
 
 namespace App\Http\Integrations\WhatsApp;
 
-use Saloon\Auth\TokenAuthenticator;
+use Saloon\Http\Auth\TokenAuthenticator;
 use Saloon\Http\Connector;
 
 class WhatsAppConnector extends Connector
