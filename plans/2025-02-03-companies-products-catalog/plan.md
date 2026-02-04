@@ -13,7 +13,7 @@ Create a Filament admin panel with CRUD for Companies and their Product Catalog.
 ### companies table
 - id (primary)
 - name (string)
-- credentials (json, nullable)
+- credentials (json, nullable) - internal use only
 - timestamps
 
 ### products table

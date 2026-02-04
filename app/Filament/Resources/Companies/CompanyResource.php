@@ -8,7 +8,6 @@ use App\Filament\Resources\Companies\Pages\ListCompanies;
 use App\Models\Company;
 use BackedEnum;
 use Filament\Actions\DeleteBulkAction;
-use Filament\Forms\Components\KeyValue;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -30,8 +29,6 @@ class CompanyResource extends Resource
             ->components([
                 TextInput::make('name')
                     ->required(),
-                KeyValue::make('credentials')
-                    ->nullable(),
             ]);
     }
 
