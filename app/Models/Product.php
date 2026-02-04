@@ -22,6 +22,10 @@ class Product extends Model implements HasMedia
         'price',
         'sku',
         'stock',
+        'whatsapp_product_id',
+        'last_synced_at',
+        'sync_status',
+        'sync_error_message',
     ];
 
     protected function casts(): array
@@ -29,6 +33,7 @@ class Product extends Model implements HasMedia
         return [
             'price' => 'decimal:2',
             'stock' => 'integer',
+            'last_synced_at' => 'datetime',
         ];
     }
 

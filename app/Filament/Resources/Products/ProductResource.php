@@ -7,15 +7,21 @@ use App\Filament\Resources\Products\Pages\EditProduct;
 use App\Filament\Resources\Products\Pages\ListProducts;
 use App\Models\Company;
 use App\Models\Product;
+use App\Services\Exceptions\WhatsAppApiException;
+use App\Services\WhatsAppCatalogService;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\SpatieMediaLibraryImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -56,6 +62,39 @@ class ProductResource extends Resource
                     ->collection('products')
                     ->image()
                     ->nullable(),
+                Section::make('WhatsApp Sync')
+                    ->schema([
+                        TextInput::make('whatsapp_product_id')
+                            ->label('WhatsApp Product ID')
+                            ->disabled()
+                            ->visible(fn (?Product $record): bool => ! empty($record?->whatsapp_product_id)),
+                        TextInput::make('sync_status')
+                            ->label('Sync Status')
+                            ->disabled()
+                            ->formatStateUsing(fn (?string $state): string => $state ? ucfirst($state) : 'Not synced')
+                            ->suffixIcon(fn (?string $state): string => match ($state) {
+                                'synced' => Heroicon::SolidCheckCircle,
+                                'pending' => Heroicon::SolidClock,
+                                'failed' => Heroicon::SolidExclamationCircle,
+                                default => Heroicon::OutlinedMinusCircle,
+                            })
+                            ->suffixIconColor(fn (?string $state): string => match ($state) {
+                                'synced' => 'success',
+                                'pending' => 'warning',
+                                'failed' => 'danger',
+                                default => 'gray',
+                            })
+                            ->visible(fn (?Product $record): bool => ! empty($record?->sync_status)),
+                        TextInput::make('last_synced_at')
+                            ->label('Last Synced')
+                            ->disabled()
+                            ->visible(fn (?Product $record): bool => ! empty($record?->last_synced_at)),
+                        Textarea::make('sync_error_message')
+                            ->label('Sync Error')
+                            ->disabled()
+                            ->visible(fn (?Product $record): bool => ! empty($record?->sync_error_message)),
+                    ])
+                    ->visible(fn (?Product $record): bool => $record !== null),
             ]);
     }
 
@@ -71,9 +110,78 @@ class ProductResource extends Resource
                 TextColumn::make('price')
                     ->money(),
                 TextColumn::make('stock'),
+                IconColumn::make('sync_status')
+                    ->label('WhatsApp')
+                    ->icon(fn (?string $state): string => match ($state) {
+                        'synced' => Heroicon::SolidCheckCircle,
+                        'pending' => Heroicon::SolidClock,
+                        'failed' => Heroicon::SolidExclamationCircle,
+                        default => Heroicon::OutlinedMinusCircle,
+                    })
+                    ->color(fn (?string $state): string => match ($state) {
+                        'synced' => 'success',
+                        'pending' => 'warning',
+                        'failed' => 'danger',
+                        default => 'gray',
+                    })
+                    ->tooltip(fn (?string $state): string => match ($state) {
+                        'synced' => 'Synced',
+                        'pending' => 'Pending sync',
+                        'failed' => 'Sync failed',
+                        default => 'Not synced',
+                    }),
             ])
             ->filters([
                 //
+            ])
+            ->actions([
+                Action::make('sync_whatsapp')
+                    ->label('Sync to WhatsApp')
+                    ->icon(Heroicon::ArrowPath)
+                    ->color('primary')
+                    ->visible(function (Product $record): bool {
+                        $credentials = $record->company?->credentials ?? [];
+
+                        return ! empty($credentials['access_token']);
+                    })
+                    ->action(function (Product $record): void {
+                        try {
+                            $service = new WhatsAppCatalogService($record->company);
+
+                            if (empty($record->whatsapp_product_id)) {
+                                $response = $service->createProduct($record);
+                                $record->update([
+                                    'whatsapp_product_id' => $response['id'],
+                                    'sync_status' => 'synced',
+                                    'last_synced_at' => now(),
+                                    'sync_error_message' => null,
+                                ]);
+                            } else {
+                                $service->updateProduct($record->whatsapp_product_id, $record);
+                                $record->update([
+                                    'sync_status' => 'synced',
+                                    'last_synced_at' => now(),
+                                    'sync_error_message' => null,
+                                ]);
+                            }
+
+                            Notification::make()
+                                ->title('Product synced to WhatsApp')
+                                ->success()
+                                ->send();
+                        } catch (WhatsAppApiException $e) {
+                            $record->update([
+                                'sync_status' => 'failed',
+                                'sync_error_message' => $e->getMessage(),
+                            ]);
+
+                            Notification::make()
+                                ->title('Failed to sync product')
+                                ->body($e->getMessage())
+                                ->danger()
+                                ->send();
+                        }
+                    }),
             ])
             ->bulkActions([
                 DeleteBulkAction::make(),

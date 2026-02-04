@@ -24,6 +24,10 @@ class ProductFactory extends Factory
             'price' => fake()->randomFloat(2, 10, 1000),
             'sku' => fake()->unique()->regexify('[A-Z]{3}-[0-9]{4}'),
             'stock' => fake()->numberBetween(0, 100),
+            'whatsapp_product_id' => null,
+            'last_synced_at' => null,
+            'sync_status' => null,
+            'sync_error_message' => null,
         ];
     }
 }

@@ -47,23 +47,23 @@ Implementar sincronización automática de productos entre Laravel y el catálog
 ## Fase 1: Instalación de Saloon
 
 ### 1.1 Instalar Paquete
-- [ ] Ejecutar `composer require saloonphp/laravel-plugin`
-- [ ] Publicar configuración (si es necesaria)
+- [x] Ejecutar `composer require saloonphp/laravel-plugin`
+- [x] Publicar configuración (si es necesaria)
 
 ### 1.2 Estructura de Directorios
-- [ ] Crear directorio `app/Http/Integrations/WhatsApp/`
-- [ ] Crear subdirectorios: `Connectors/`, `Requests/`
+- [x] Crear directorio `app/Http/Integrations/WhatsApp/`
+- [x] Crear subdirectorios: `Connectors/`, `Requests/`
 
 ---
 
 ## Fase 2: Conector de Saloon
 
 ### 2.1 Crear WhatsAppConnector
-- [ ] Crear `app/Http/Integrations/WhatsApp/WhatsAppConnector.php`
-- [ ] Extender `Saloon\Http\Connector`
-- [ ] Implementar `resolveBaseUrl()`: `https://graph.facebook.com/v23.0/`
-- [ ] Implementar `defaultHeaders()` con `Accept: application/json`
-- [ ] Implementar autenticación con token dinámico (vía constructor o config)
+- [x] Crear `app/Http/Integrations/WhatsApp/WhatsAppConnector.php`
+- [x] Extender `Saloon\Http\Connector`
+- [x] Implementar `resolveBaseUrl()`: `https://graph.facebook.com/v23.0/`
+- [x] Implementar `defaultHeaders()` con `Accept: application/json`
+- [x] Implementar autenticación con token dinámico (vía constructor o config)
 
 ```php
 // Ejemplo de implementación
@@ -88,138 +88,138 @@ class WhatsAppConnector extends Connector
 ## Fase 3: Requests de Saloon
 
 ### 3.1 Crear Producto
-- [ ] Crear `app/Http/Integrations/WhatsApp/Requests/CreateProductRequest.php`
-- [ ] Extender `Request` e implementar `HasBody`
-- [ ] Usar trait `HasJsonBody`
-- [ ] Método: `POST`
-- [ ] Resolver endpoint: `{catalog_id}/products`
-- [ ] Constructor con datos del producto
-- [ ] Implementar `defaultBody()` con campos: `retailer_id`, `name`, `description`, `price`, `currency`, `availability`, `condition`, `image_url`, `url`
+- [x] Crear `app/Http/Integrations/WhatsApp/Requests/CreateProductRequest.php`
+- [x] Extender `Request` e implementar `HasBody`
+- [x] Usar trait `HasJsonBody`
+- [x] Método: `POST`
+- [x] Resolver endpoint: `{catalog_id}/products`
+- [x] Constructor con datos del producto
+- [x] Implementar `defaultBody()` con campos: `retailer_id`, `name`, `description`, `price`, `currency`, `availability`, `condition`, `image_url`, `url`
 
 ### 3.2 Actualizar Producto
-- [ ] Crear `app/Http/Integrations/WhatsApp/Requests/UpdateProductRequest.php`
-- [ ] Extender `Request` e implementar `HasBody`
-- [ ] Usar trait `HasJsonBody`
-- [ ] Método: `POST` (Meta usa POST para updates)
-- [ ] Resolver endpoint: `{whatsapp_product_id}`
-- [ ] Constructor con `whatsapp_product_id` y datos a actualizar
-- [ ] Implementar `defaultBody()` con campos modificables
+- [x] Crear `app/Http/Integrations/WhatsApp/Requests/UpdateProductRequest.php`
+- [x] Extender `Request` e implementar `HasBody`
+- [x] Usar trait `HasJsonBody`
+- [x] Método: `POST` (Meta usa POST para updates)
+- [x] Resolver endpoint: `{whatsapp_product_id}`
+- [x] Constructor con `whatsapp_product_id` y datos a actualizar
+- [x] Implementar `defaultBody()` con campos modificables
 
 ### 3.3 Eliminar Producto
-- [ ] Crear `app/Http/Integrations/WhatsApp/Requests/DeleteProductRequest.php`
-- [ ] Extender `Request`
-- [ ] Método: `DELETE`
-- [ ] Resolver endpoint: `{whatsapp_product_id}`
-- [ ] Constructor con `whatsapp_product_id`
+- [x] Crear `app/Http/Integrations/WhatsApp/Requests/DeleteProductRequest.php`
+- [x] Extender `Request`
+- [x] Método: `DELETE`
+- [x] Resolver endpoint: `{whatsapp_product_id}`
+- [x] Constructor con `whatsapp_product_id`
 
 ### 3.4 Obtener Producto (Opcional)
-- [ ] Crear `app/Http/Integrations/WhatsApp/Requests/GetProductRequest.php`
-- [ ] Extender `Request`
-- [ ] Método: `GET`
-- [ ] Resolver endpoint: `{whatsapp_product_id}`
-- [ ] Soporte para query params `fields`
+- [x] Crear `app/Http/Integrations/WhatsApp/Requests/GetProductRequest.php`
+- [x] Extender `Request`
+- [x] Método: `GET`
+- [x] Resolver endpoint: `{whatsapp_product_id}`
+- [x] Soporte para query params `fields`
 
 ### 3.5 Listar Productos (Opcional)
-- [ ] Crear `app/Http/Integrations/WhatsApp/Requests/ListProductsRequest.php`
-- [ ] Extender `Request`
-- [ ] Método: `GET`
-- [ ] Resolver endpoint: `{catalog_id}/products`
-- [ ] Soporte para paginación
+- [x] Crear `app/Http/Integrations/WhatsApp/Requests/ListProductsRequest.php`
+- [x] Extender `Request`
+- [x] Método: `GET`
+- [x] Resolver endpoint: `{catalog_id}/products`
+- [x] Soporte para paginación
 
 ---
 
 ## Fase 4: Service Layer
 
 ### 4.1 Crear WhatsAppCatalogService
-- [ ] Crear `app/Services/WhatsAppCatalogService.php`
-- [ ] Inyectar dependencias: `Company` (para credenciales)
-- [ ] Implementar método `createProduct(Product $product): array`
-  - [ ] Crear connector con `access_token` de company
-  - [ ] Preparar datos (precio en centavos)
-  - [ ] Enviar `CreateProductRequest`
-  - [ ] Retornar `id` del producto creado
-- [ ] Implementar método `updateProduct(string $productId, Product $product): array`
-  - [ ] Crear connector con `access_token`
-  - [ ] Enviar `UpdateProductRequest`
-  - [ ] Manejar respuesta
-- [ ] Implementar método `deleteProduct(string $productId): bool`
-  - [ ] Crear connector con `access_token`
-  - [ ] Enviar `DeleteProductRequest`
-  - [ ] Retornar éxito/fracaso
-- [ ] Implementar método `getProduct(string $productId): array`
-- [ ] Implementar manejo de excepciones Saloon
-- [ ] Agregar logging de requests/responses
+- [x] Crear `app/Services/WhatsAppCatalogService.php`
+- [x] Inyectar dependencias: `Company` (para credenciales)
+- [x] Implementar método `createProduct(Product $product): array`
+  - [x] Crear connector con `access_token` de company
+  - [x] Preparar datos (precio en centavos)
+  - [x] Enviar `CreateProductRequest`
+  - [x] Retornar `id` del producto creado
+- [x] Implementar método `updateProduct(string $productId, Product $product): array`
+  - [x] Crear connector con `access_token`
+  - [x] Enviar `UpdateProductRequest`
+  - [x] Manejar respuesta
+- [x] Implementar método `deleteProduct(string $productId): bool`
+  - [x] Crear connector con `access_token`
+  - [x] Enviar `DeleteProductRequest`
+  - [x] Retornar éxito/fracaso
+- [x] Implementar método `getProduct(string $productId): array`
+- [x] Implementar manejo de excepciones Saloon
+- [x] Agregar logging de requests/responses
 
 ### 4.2 Manejo de Errores
-- [ ] Crear excepción personalizada `WhatsAppApiException`
-- [ ] Capturar errores de Saloon y transformar a mensajes amigables
-- [ ] Manejar códigos de error específicos de Meta
+- [x] Crear excepción personalizada `WhatsAppApiException`
+- [x] Capturar errores de Saloon y transformar a mensajes amigables
+- [x] Manejar códigos de error específicos de Meta
 
 ---
 
 ## Fase 5: Modelo y Base de Datos
 
 ### 5.1 Actualizar Modelo Product
-- [ ] Agregar campo `whatsapp_product_id` (nullable string, index)
-- [ ] Agregar campo `last_synced_at` (nullable timestamp)
-- [ ] Agregar campo `sync_status` (enum: `pending`, `synced`, `failed`)
-- [ ] Agregar campo `sync_error_message` (nullable text)
-- [ ] Verificar/Agregar relación `company(): BelongsTo`
+- [x] Agregar campo `whatsapp_product_id` (nullable string, index)
+- [x] Agregar campo `last_synced_at` (nullable timestamp)
+- [x] Agregar campo `sync_status` (enum: `pending`, `synced`, `failed`)
+- [x] Agregar campo `sync_error_message` (nullable text)
+- [x] Verificar/Agregar relación `company(): BelongsTo`
 
 ### 5.2 Crear Migración
-- [ ] Crear migración para agregar columnas a tabla `products`
-- [ ] Agregar índice en `whatsapp_product_id`
-- [ ] Ejecutar migración
+- [x] Crear migración para agregar columnas a tabla `products`
+- [x] Agregar índice en `whatsapp_product_id`
+- [x] Ejecutar migración
 
 ### 5.3 Actualizar Factory
-- [ ] Actualizar `ProductFactory` con nuevos campos opcionales (defaults a null)
+- [x] Actualizar `ProductFactory` con nuevos campos opcionales (defaults a null)
 
 ---
 
 ## Fase 6: Observer y Eventos
 
 ### 6.1 Crear ProductObserver
-- [ ] Crear `app/Observers/ProductObserver.php`
-- [ ] Implementar método `created(Product $product)`
-  - [ ] Validar que el producto tenga company con credenciales WhatsApp
-  - [ ] Establecer `sync_status = 'pending'`
-  - [ ] Llamar a `WhatsAppCatalogService::createProduct()`
-  - [ ] Guardar `whatsapp_product_id` y `sync_status = 'synced'`
-  - [ ] Actualizar `last_synced_at`
-  - [ ] En caso de error: `sync_status = 'failed'` + `sync_error_message`
-- [ ] Implementar método `updated(Product $product)`
-  - [ ] Detectar cambios relevantes (nombre, descripción, precio, imagen, etc.)
-  - [ ] Si tiene `whatsapp_product_id`, llamar a `updateProduct()`
-  - [ ] Actualizar timestamps de sincronización
-- [ ] Implementar método `deleted(Product $product)`
-  - [ ] Si tiene `whatsapp_product_id`, llamar a `deleteProduct()`
-  - [ ] Loguear error si falla (no bloquear eliminación local)
+- [x] Crear `app/Observers/ProductObserver.php`
+- [x] Implementar método `created(Product $product)`
+  - [x] Validar que el producto tenga company con credenciales WhatsApp
+  - [x] Establecer `sync_status = 'pending'`
+  - [x] Llamar a `WhatsAppCatalogService::createProduct()`
+  - [x] Guardar `whatsapp_product_id` y `sync_status = 'synced'`
+  - [x] Actualizar `last_synced_at`
+  - [x] En caso de error: `sync_status = 'failed'` + `sync_error_message`
+- [x] Implementar método `updated(Product $product)`
+  - [x] Detectar cambios relevantes (nombre, descripción, precio, imagen, etc.)
+  - [x] Si tiene `whatsapp_product_id`, llamar a `updateProduct()`
+  - [x] Actualizar timestamps de sincronización
+- [x] Implementar método `deleted(Product $product)`
+  - [x] Si tiene `whatsapp_product_id`, llamar a `deleteProduct()`
+  - [x] Loguear error si falla (no bloquear eliminación local)
 
 ### 6.2 Registrar Observer
-- [ ] Registrar `ProductObserver` en `AppServiceProvider::boot()`
+- [x] Registrar `ProductObserver` en `AppServiceProvider::boot()`
 
 ---
 
 ## Fase 7: Integración con Filament
 
 ### 7.1 Actualizar ProductResource - Formulario
-- [ ] Agregar campo `whatsapp_product_id` (read-only, visible solo si existe)
-- [ ] Agregar indicador visual de `sync_status` (badge de colores)
-- [ ] Mostrar `last_synced_at` formateado
-- [ ] Mostrar `sync_error_message` (solo si `sync_status = 'failed'`)
+- [x] Agregar campo `whatsapp_product_id` (read-only, visible solo si existe)
+- [x] Agregar indicador visual de `sync_status` (badge de colores)
+- [x] Mostrar `last_synced_at` formateado
+- [x] Mostrar `sync_error_message` (solo si `sync_status = 'failed'`)
 
 ### 7.2 Acciones
-- [ ] Agregar acción manual "Sincronizar con WhatsApp" en header
+- [x] Agregar acción manual "Sincronizar con WhatsApp" en header
 - [ ] Agregar acción "Ver en WhatsApp" (link al catálogo)
 - [ ] Agregar bulk action "Sincronizar seleccionados"
 
 ### 7.3 Tabla de Productos
-- [ ] Agregar columna de estado de sincronización (icono + color)
-- [ ] Badge: 🟢 Sincronizado / 🟡 Pendiente / 🔴 Error
+- [x] Agregar columna de estado de sincronización (icono + color)
+- [x] Badge: 🟢 Sincronizado / 🟡 Pendiente / 🔴 Error
 
 ### 7.4 Notificaciones
-- [ ] Mostrar notificación de éxito al sincronizar
-- [ ] Mostrar notificación de error con detalles
+- [x] Mostrar notificación de éxito al sincronizar
+- [x] Mostrar notificación de error con detalles
 
 ---
 
@@ -363,13 +363,13 @@ Saloon::assertSent(CreateProductRequest::class);
 
 ## Checklist Final
 
-- [ ] Plan completado y revisado
-- [ ] Saloon instalado y configurado
-- [ ] Connector creado
-- [ ] Requests creados (Create, Update, Delete, Get, List)
-- [ ] Service implementado
-- [ ] Modelo y migraciones actualizadas
-- [ ] Observer creado y registrado
-- [ ] Filament actualizado con indicadores
+- [x] Plan completado y revisado
+- [x] Saloon instalado y configurado
+- [x] Connector creado
+- [x] Requests creados (Create, Update, Delete, Get, List)
+- [x] Service implementado
+- [x] Modelo y migraciones actualizadas
+- [x] Observer creado y registrado
+- [x] Filament actualizado con indicadores
 - [ ] Tests con Saloon Mock pasando
-- [ ] Pint ejecutado (`vendor/bin/pint --dirty`)
+- [x] Pint ejecutado (`vendor/bin/pint --dirty`)
