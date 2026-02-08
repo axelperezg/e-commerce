@@ -3,6 +3,7 @@
 namespace App\Observers;
 
 use App\Models\Product;
+use App\Models\Setting;
 use App\Services\Exceptions\WhatsAppApiException;
 use App\Services\WhatsAppCatalogService;
 use Illuminate\Support\Facades\Log;
@@ -11,14 +12,14 @@ class ProductObserver
 {
     public function created(Product $product): void
     {
-        if (! $this->shouldSync($product)) {
+        if (! $this->shouldSync()) {
             return;
         }
 
         try {
             $product->updateQuietly(['sync_status' => 'pending']);
 
-            $service = new WhatsAppCatalogService($product->company);
+            $service = new WhatsAppCatalogService(Setting::instance());
             $response = $service->createProduct($product);
 
             $product->updateQuietly([
@@ -47,7 +48,7 @@ class ProductObserver
 
     public function updated(Product $product): void
     {
-        if (! $this->shouldSync($product)) {
+        if (! $this->shouldSync()) {
             return;
         }
 
@@ -71,7 +72,7 @@ class ProductObserver
         }
 
         try {
-            $service = new WhatsAppCatalogService($product->company);
+            $service = new WhatsAppCatalogService(Setting::instance());
             $service->updateProduct($product->whatsapp_product_id, $product);
 
             $product->updateQuietly([
@@ -104,12 +105,12 @@ class ProductObserver
             return;
         }
 
-        if (! $this->companyHasCredentials($product)) {
+        if (! $this->settingHasCredentials()) {
             return;
         }
 
         try {
-            $service = new WhatsAppCatalogService($product->company);
+            $service = new WhatsAppCatalogService(Setting::instance());
             $service->deleteProduct($product->whatsapp_product_id);
 
             Log::info('Product deleted from WhatsApp', [
@@ -125,23 +126,19 @@ class ProductObserver
         }
     }
 
-    private function shouldSync(Product $product): bool
+    private function shouldSync(): bool
     {
-        if (! $product->relationLoaded('company')) {
-            $product->load('company');
-        }
-
-        return $this->companyHasCredentials($product);
+        return $this->settingHasCredentials();
     }
 
-    private function companyHasCredentials(Product $product): bool
+    private function settingHasCredentials(): bool
     {
-        if (empty($product->company)) {
+        $setting = Setting::query()->first();
+
+        if (! $setting) {
             return false;
         }
 
-        $credentials = $product->company->credentials ?? [];
-
-        return ! empty($credentials['access_token']) && ! empty($credentials['catalog_id']);
+        return ! empty($setting->access_token) && ! empty($setting->catalog_id);
     }
 }

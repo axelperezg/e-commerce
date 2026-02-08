@@ -11,10 +11,14 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('companies', function (Blueprint $table) {
+        Schema::create('settings', function (Blueprint $table) {
             $table->id();
-            $table->string('name');
-            $table->json('credentials')->nullable();
+            $table->string('company_name');
+            $table->string('waba_id')->nullable();
+            $table->text('access_token')->nullable();
+            $table->string('catalog_id')->nullable();
+            $table->string('phone_number_id')->nullable();
+            $table->string('currency')->default('MXN');
             $table->timestamps();
         });
     }
@@ -24,6 +28,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('companies');
+        Schema::dropIfExists('settings');
     }
 };

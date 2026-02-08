@@ -5,8 +5,8 @@ namespace App\Filament\Resources\Products;
 use App\Filament\Resources\Products\Pages\CreateProduct;
 use App\Filament\Resources\Products\Pages\EditProduct;
 use App\Filament\Resources\Products\Pages\ListProducts;
-use App\Models\Company;
 use App\Models\Product;
+use App\Models\Setting;
 use App\Services\Exceptions\WhatsAppApiException;
 use App\Services\WhatsAppCatalogService;
 use BackedEnum;
@@ -14,7 +14,6 @@ use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -40,11 +39,6 @@ class ProductResource extends Resource
     {
         return $schema
             ->components([
-                Select::make('company_id')
-                    ->label('Company')
-                    ->options(fn () => Company::query()->pluck('name', 'id'))
-                    ->searchable()
-                    ->required(),
                 TextInput::make('name')
                     ->required(),
                 Textarea::make('description')
@@ -107,7 +101,6 @@ class ProductResource extends Resource
                 SpatieMediaLibraryImageColumn::make('image')
                     ->collection('products')
                     ->circular(),
-                TextColumn::make('company.name'),
                 TextColumn::make('name'),
                 TextColumn::make('price')
                     ->money(),
@@ -146,13 +139,13 @@ class ProductResource extends Resource
                             return false;
                         }
 
-                        $credentials = $record->company?->credentials ?? [];
+                        $setting = Setting::query()->first();
 
-                        return ! empty($credentials['access_token']);
+                        return $setting && ! empty($setting->access_token);
                     })
                     ->action(function (Product $record): void {
                         try {
-                            $service = new WhatsAppCatalogService($record->company);
+                            $service = new WhatsAppCatalogService(Setting::instance());
 
                             if (empty($record->whatsapp_product_id)) {
                                 $response = $service->createProduct($record);

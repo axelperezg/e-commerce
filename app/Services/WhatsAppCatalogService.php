@@ -8,8 +8,8 @@ use App\Http\Integrations\WhatsApp\Requests\GetProductRequest;
 use App\Http\Integrations\WhatsApp\Requests\ListProductsRequest;
 use App\Http\Integrations\WhatsApp\Requests\UpdateProductRequest;
 use App\Http\Integrations\WhatsApp\WhatsAppConnector;
-use App\Models\Company;
 use App\Models\Product;
+use App\Models\Setting;
 use App\Services\Exceptions\WhatsAppApiException;
 use Illuminate\Support\Facades\Log;
 use Saloon\Exceptions\Request\RequestException;
@@ -18,12 +18,12 @@ class WhatsAppCatalogService
 {
     private WhatsAppConnector $connector;
 
-    public function __construct(private readonly Company $company)
+    public function __construct(private readonly Setting $setting)
     {
-        $accessToken = $this->company->credentials['access_token'] ?? null;
+        $accessToken = $this->setting->access_token;
 
         if (empty($accessToken)) {
-            throw new WhatsAppApiException('WhatsApp access token not configured for this company');
+            throw new WhatsAppApiException('WhatsApp access token not configured');
         }
 
         $this->connector = new WhatsAppConnector($accessToken);
@@ -133,10 +133,10 @@ class WhatsAppCatalogService
 
     private function getCatalogId(): string
     {
-        $catalogId = $this->company->credentials['catalog_id'] ?? null;
+        $catalogId = $this->setting->catalog_id;
 
         if (empty($catalogId)) {
-            throw new WhatsAppApiException('WhatsApp catalog_id not configured for this company');
+            throw new WhatsAppApiException('WhatsApp catalog_id not configured');
         }
 
         return $catalogId;
@@ -144,7 +144,7 @@ class WhatsAppCatalogService
 
     private function getCurrency(): string
     {
-        return $this->company->credentials['currency'] ?? 'MXN';
+        return $this->setting->currency ?? 'MXN';
     }
 
     private function convertPriceToCents(float $price): int
@@ -154,8 +154,8 @@ class WhatsAppCatalogService
 
     private function getProductImageUrl(Product $product): string
     {
-        if ($product->hasMedia('images')) {
-            return $product->getFirstMediaUrl('images');
+        if ($product->hasMedia('products')) {
+            return $product->getFirstMediaUrl('products');
         }
 
         return 'https://placehold.co/400x400/gray/white?text=No+Image';
