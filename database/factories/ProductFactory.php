@@ -17,7 +17,7 @@ class ProductFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => fake()->productName(),
+            'name' => fake()->words(3, true),
             'description' => fake()->optional()->paragraph(),
             'price' => fake()->randomFloat(2, 10, 1000),
             'sku' => fake()->unique()->regexify('[A-Z]{3}-[0-9]{4}'),

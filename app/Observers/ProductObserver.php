@@ -2,6 +2,7 @@
 
 namespace App\Observers;
 
+use App\Jobs\NotifyProductWebhookJob;
 use App\Jobs\SyncProductToWhatsApp;
 use App\Models\Product;
 use App\Models\Setting;
@@ -13,6 +14,8 @@ class ProductObserver
 {
     public function created(Product $product): void
     {
+        NotifyProductWebhookJob::dispatch($product);
+
         if (! $this->shouldSync()) {
             return;
         }
@@ -23,6 +26,10 @@ class ProductObserver
 
     public function updated(Product $product): void
     {
+        if ($product->wasChanged(['name', 'description'])) {
+            NotifyProductWebhookJob::dispatch($product);
+        }
+
         if (! $this->shouldSync()) {
             return;
         }
