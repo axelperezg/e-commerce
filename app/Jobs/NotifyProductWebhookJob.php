@@ -17,29 +17,49 @@ class NotifyProductWebhookJob implements ShouldQueue
     public array $backoff = [10, 30, 60];
 
     public function __construct(
-        public Product $product
+        public Product|array $product,
+        public string $event
     ) {}
 
     public function handle(): void
     {
-        $response = Http::post('https://n8n.hwa-company.com/webhook/joyeria-el-sol/product', [
-            'id' => $this->product->id,
-            'name' => $this->product->name,
-            'description' => $this->product->description,
-        ]);
+        $payload = $this->preparePayload();
+
+        $response = Http::post('https://n8n.hwa-company.com/webhook/joyeria-el-sol/product', $payload);
 
         if ($response->successful()) {
             Log::info('Product webhook notification sent', [
-                'product_id' => $this->product->id,
+                'product_id' => $payload['id'],
+                'event' => $this->event,
             ]);
         } else {
             Log::error('Product webhook notification failed', [
-                'product_id' => $this->product->id,
+                'product_id' => $payload['id'],
+                'event' => $this->event,
                 'status' => $response->status(),
                 'body' => $response->body(),
             ]);
 
             $response->throw();
         }
+    }
+
+    private function preparePayload(): array
+    {
+        if ($this->product instanceof Product) {
+            return [
+                'id' => $this->product->id,
+                'name' => $this->product->name,
+                'description' => $this->product->description,
+                'event' => $this->event,
+            ];
+        }
+
+        return [
+            'id' => $this->product['id'],
+            'name' => $this->product['name'],
+            'description' => $this->product['description'],
+            'event' => $this->event,
+        ];
     }
 }

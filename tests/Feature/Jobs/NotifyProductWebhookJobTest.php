@@ -24,14 +24,15 @@ class NotifyProductWebhookJobTest extends TestCase
             'description' => 'A beautiful gold ring',
         ]);
 
-        $job = new NotifyProductWebhookJob($product);
+        $job = new NotifyProductWebhookJob($product, 'created');
         $job->handle();
 
         Http::assertSent(function ($request) use ($product) {
             return $request->url() === 'https://n8n.hwa-company.com/webhook/joyeria-el-sol/product'
                 && $request['id'] === $product->id
                 && $request['name'] === 'Gold Ring'
-                && $request['description'] === 'A beautiful gold ring';
+                && $request['description'] === 'A beautiful gold ring'
+                && $request['event'] === 'created';
         });
     }
 
@@ -45,7 +46,8 @@ class NotifyProductWebhookJobTest extends TestCase
         ]);
 
         Bus::assertDispatched(NotifyProductWebhookJob::class, function ($job) {
-            return $job->product->name === 'Silver Necklace';
+            return $job->product->name === 'Silver Necklace'
+                && $job->event === 'created';
         });
     }
 
@@ -64,7 +66,8 @@ class NotifyProductWebhookJobTest extends TestCase
         $product->update(['name' => 'New Name']);
 
         Bus::assertDispatched(NotifyProductWebhookJob::class, function ($job) {
-            return $job->product->name === 'New Name';
+            return $job->product->name === 'New Name'
+                && $job->event === 'updated';
         });
     }
 
@@ -83,7 +86,8 @@ class NotifyProductWebhookJobTest extends TestCase
         $product->update(['description' => 'New description']);
 
         Bus::assertDispatched(NotifyProductWebhookJob::class, function ($job) {
-            return $job->product->description === 'New description';
+            return $job->product->description === 'New description'
+                && $job->event === 'updated';
         });
     }
 
@@ -111,7 +115,7 @@ class NotifyProductWebhookJobTest extends TestCase
         Bus::fake([NotifyProductWebhookJob::class]);
 
         $product = Product::factory()->create();
-        $job = new NotifyProductWebhookJob($product);
+        $job = new NotifyProductWebhookJob($product, 'created');
 
         $this->assertSame(3, $job->tries);
         $this->assertSame([10, 30, 60], $job->backoff);
@@ -126,10 +130,113 @@ class NotifyProductWebhookJobTest extends TestCase
         Bus::fake([NotifyProductWebhookJob::class]);
 
         $product = Product::factory()->create();
-        $job = new NotifyProductWebhookJob($product);
+        $job = new NotifyProductWebhookJob($product, 'created');
 
         $this->expectException(\Illuminate\Http\Client\RequestException::class);
 
         $job->handle();
+    }
+
+    public function test_job_sends_correct_event_for_created(): void
+    {
+        Http::fake([
+            'n8n.hwa-company.com/*' => Http::response([], 200),
+        ]);
+
+        Bus::fake([NotifyProductWebhookJob::class]);
+
+        $product = Product::factory()->create(['name' => 'Test Product']);
+        $job = new NotifyProductWebhookJob($product, 'created');
+        $job->handle();
+
+        Http::assertSent(function ($request) {
+            return $request['event'] === 'created';
+        });
+    }
+
+    public function test_job_sends_correct_event_for_updated(): void
+    {
+        Http::fake([
+            'n8n.hwa-company.com/*' => Http::response([], 200),
+        ]);
+
+        Bus::fake([NotifyProductWebhookJob::class]);
+
+        $product = Product::factory()->create(['name' => 'Test Product']);
+        $job = new NotifyProductWebhookJob($product, 'updated');
+        $job->handle();
+
+        Http::assertSent(function ($request) {
+            return $request['event'] === 'updated';
+        });
+    }
+
+    public function test_job_sends_correct_event_for_deleted(): void
+    {
+        Http::fake([
+            'n8n.hwa-company.com/*' => Http::response([], 200),
+        ]);
+
+        $productData = [
+            'id' => 123,
+            'name' => 'Deleted Product',
+            'description' => 'This product was deleted',
+        ];
+
+        $job = new NotifyProductWebhookJob($productData, 'deleted');
+        $job->handle();
+
+        Http::assertSent(function ($request) {
+            return $request['event'] === 'deleted'
+                && $request['id'] === 123
+                && $request['name'] === 'Deleted Product'
+                && $request['description'] === 'This product was deleted';
+        });
+    }
+
+    public function test_job_is_dispatched_on_product_deletion(): void
+    {
+        Bus::fake([NotifyProductWebhookJob::class]);
+
+        $product = Product::factory()->create([
+            'name' => 'Product to Delete',
+            'description' => 'Will be deleted',
+        ]);
+
+        Bus::assertDispatched(NotifyProductWebhookJob::class);
+        Bus::fake([NotifyProductWebhookJob::class]);
+
+        $product->delete();
+
+        Bus::assertDispatched(NotifyProductWebhookJob::class, function ($job) {
+            return is_array($job->product)
+                && $job->product['name'] === 'Product to Delete'
+                && $job->event === 'deleted';
+        });
+    }
+
+    public function test_deleted_event_sends_product_data_as_array(): void
+    {
+        Http::fake([
+            'n8n.hwa-company.com/*' => Http::response([], 200),
+        ]);
+
+        Bus::fake([NotifyProductWebhookJob::class]);
+
+        $product = Product::factory()->create([
+            'name' => 'Product to Delete',
+            'description' => 'Will be deleted',
+        ]);
+
+        $productId = $product->id;
+        $product->delete();
+
+        Bus::assertDispatched(NotifyProductWebhookJob::class, function ($job) use ($productId) {
+            return is_array($job->product)
+                && $job->product['id'] === $productId
+                && $job->product['name'] === 'Product to Delete'
+                && $job->product['description'] === 'Will be deleted'
+                && $job->event === 'deleted';
+        });
     }
 }

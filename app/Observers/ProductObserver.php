@@ -14,7 +14,7 @@ class ProductObserver
 {
     public function created(Product $product): void
     {
-        NotifyProductWebhookJob::dispatch($product);
+        NotifyProductWebhookJob::dispatch($product, 'created');
 
         if (! $this->shouldSync()) {
             return;
@@ -27,7 +27,7 @@ class ProductObserver
     public function updated(Product $product): void
     {
         if ($product->wasChanged(['name', 'description'])) {
-            NotifyProductWebhookJob::dispatch($product);
+            NotifyProductWebhookJob::dispatch($product, 'updated');
         }
 
         if (! $this->shouldSync()) {
@@ -59,6 +59,12 @@ class ProductObserver
 
     public function deleted(Product $product): void
     {
+        NotifyProductWebhookJob::dispatch([
+            'id' => $product->id,
+            'name' => $product->name,
+            'description' => $product->description,
+        ], 'deleted');
+
         if (empty($product->whatsapp_product_id)) {
             return;
         }
