@@ -11,13 +11,4 @@ export default defineConfig({
         }),
         tailwindcss(),
     ],
-    server: {
-        host: '0.0.0.0',
-        port: 5173,
-        https: true,
-        hmr: {
-            host: 'a5e4-157-100-108-52.ngrok-free.app',
-            protocol: 'wss',
-        },
-    },
 });
