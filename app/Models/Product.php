@@ -38,6 +38,7 @@ class Product extends Model implements HasMedia
     public function registerMediaCollections(): void
     {
         $this->addMediaCollection('products')
+            ->useDisk('public')
             ->singleFile();
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Observers;
 
+use App\Jobs\SyncProductToWhatsApp;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Services\Exceptions\WhatsAppApiException;
@@ -16,34 +17,8 @@ class ProductObserver
             return;
         }
 
-        try {
-            $product->updateQuietly(['sync_status' => 'pending']);
-
-            $service = new WhatsAppCatalogService(Setting::instance());
-            $response = $service->createProduct($product);
-
-            $product->updateQuietly([
-                'whatsapp_product_id' => $response['id'],
-                'sync_status' => 'synced',
-                'last_synced_at' => now(),
-                'sync_error_message' => null,
-            ]);
-
-            Log::info('Product synced to WhatsApp', [
-                'product_id' => $product->id,
-                'whatsapp_product_id' => $response['id'],
-            ]);
-        } catch (WhatsAppApiException $e) {
-            $product->updateQuietly([
-                'sync_status' => 'failed',
-                'sync_error_message' => $e->getMessage(),
-            ]);
-
-            Log::error('Failed to sync product to WhatsApp', [
-                'product_id' => $product->id,
-                'error' => $e->getMessage(),
-            ]);
-        }
+        SyncProductToWhatsApp::dispatch($product, isUpdate: false)
+            ->delay(now()->addSeconds(3));
     }
 
     public function updated(Product $product): void
@@ -71,32 +46,8 @@ class ProductObserver
             return;
         }
 
-        try {
-            $service = new WhatsAppCatalogService(Setting::instance());
-            $service->updateProduct($product->whatsapp_product_id, $product);
-
-            $product->updateQuietly([
-                'sync_status' => 'synced',
-                'last_synced_at' => now(),
-                'sync_error_message' => null,
-            ]);
-
-            Log::info('Product updated in WhatsApp', [
-                'product_id' => $product->id,
-                'whatsapp_product_id' => $product->whatsapp_product_id,
-            ]);
-        } catch (WhatsAppApiException $e) {
-            $product->updateQuietly([
-                'sync_status' => 'failed',
-                'sync_error_message' => $e->getMessage(),
-            ]);
-
-            Log::error('Failed to update product in WhatsApp', [
-                'product_id' => $product->id,
-                'whatsapp_product_id' => $product->whatsapp_product_id,
-                'error' => $e->getMessage(),
-            ]);
-        }
+        SyncProductToWhatsApp::dispatch($product, isUpdate: true)
+            ->delay(now()->addSeconds(3));
     }
 
     public function deleted(Product $product): void

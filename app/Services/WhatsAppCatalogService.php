@@ -36,7 +36,7 @@ class WhatsAppCatalogService
         try {
             $request = new CreateProductRequest(
                 catalogId: $catalogId,
-                retailerId: (string) $product->id,
+                retailerId: $product->sku,
                 name: $product->name,
                 description: $product->description ?? '',
                 price: $this->convertPriceToCents($product->price),
@@ -52,7 +52,7 @@ class WhatsAppCatalogService
 
             Log::info('WhatsApp product created', [
                 'product_id' => $product->id,
-                'whatsapp_product_id' => $data['id'] ?? null,
+                'response' => $data,
             ]);
 
             return $data;
@@ -154,11 +154,11 @@ class WhatsAppCatalogService
 
     private function getProductImageUrl(Product $product): string
     {
-        if ($product->hasMedia('products')) {
-            return $product->getFirstMediaUrl('products');
-        }
+        $url = $product->getFirstMedia('products')?->getFullUrl() ?? 'https://placehold.co/400x400/gray/white?text=No+Image';
 
-        return 'https://placehold.co/400x400/gray/white?text=No+Image';
+        Log::info('image: '.$url);
+
+        return $url;
     }
 
     private function getProductUrl(Product $product): string

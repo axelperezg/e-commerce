@@ -40,6 +40,7 @@ This application is a Laravel application and its main Laravel ecosystems packag
 - php - 8.4.17
 - filament/filament (FILAMENT) - v4
 - laravel/framework (LARAVEL) - v12
+- laravel/horizon (HORIZON) - v5
 - laravel/prompts (PROMPTS) - v0
 - livewire/livewire (LIVEWIRE) - v3
 - laravel/mcp (MCP) - v0

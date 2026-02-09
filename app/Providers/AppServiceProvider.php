@@ -2,10 +2,13 @@
 
 namespace App\Providers;
 
+use App\Listeners\SyncProductMediaToWhatsApp;
 use App\Models\Product;
 use App\Observers\ProductObserver;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
+use Spatie\MediaLibrary\MediaCollections\Events\MediaHasBeenAddedEvent;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -22,7 +25,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // URL::forceScheme('https');
+        URL::forceScheme('https');
         Product::observe(ProductObserver::class);
+
+        Event::listen(
+            MediaHasBeenAddedEvent::class,
+            SyncProductMediaToWhatsApp::class
+        );
     }
 }
