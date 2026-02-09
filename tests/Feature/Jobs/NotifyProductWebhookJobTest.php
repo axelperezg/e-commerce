@@ -20,6 +20,7 @@ class NotifyProductWebhookJobTest extends TestCase
         ]);
 
         $product = Product::factory()->create([
+            'sku' => 'GR-001',
             'name' => 'Gold Ring',
             'description' => 'A beautiful gold ring',
         ]);
@@ -30,6 +31,7 @@ class NotifyProductWebhookJobTest extends TestCase
         Http::assertSent(function ($request) use ($product) {
             return $request->url() === 'https://n8n.hwa-company.com/webhook/joyeria-el-sol/product'
                 && $request['id'] === $product->id
+                && $request['sku'] === 'GR-001'
                 && $request['name'] === 'Gold Ring'
                 && $request['description'] === 'A beautiful gold ring'
                 && $request['event'] === 'created';
@@ -179,6 +181,7 @@ class NotifyProductWebhookJobTest extends TestCase
 
         $productData = [
             'id' => 123,
+            'sku' => 'DEL-001',
             'name' => 'Deleted Product',
             'description' => 'This product was deleted',
         ];
@@ -189,6 +192,7 @@ class NotifyProductWebhookJobTest extends TestCase
         Http::assertSent(function ($request) {
             return $request['event'] === 'deleted'
                 && $request['id'] === 123
+                && $request['sku'] === 'DEL-001'
                 && $request['name'] === 'Deleted Product'
                 && $request['description'] === 'This product was deleted';
         });
@@ -224,6 +228,7 @@ class NotifyProductWebhookJobTest extends TestCase
         Bus::fake([NotifyProductWebhookJob::class]);
 
         $product = Product::factory()->create([
+            'sku' => 'DEL-002',
             'name' => 'Product to Delete',
             'description' => 'Will be deleted',
         ]);
@@ -234,6 +239,7 @@ class NotifyProductWebhookJobTest extends TestCase
         Bus::assertDispatched(NotifyProductWebhookJob::class, function ($job) use ($productId) {
             return is_array($job->product)
                 && $job->product['id'] === $productId
+                && $job->product['sku'] === 'DEL-002'
                 && $job->product['name'] === 'Product to Delete'
                 && $job->product['description'] === 'Will be deleted'
                 && $job->event === 'deleted';

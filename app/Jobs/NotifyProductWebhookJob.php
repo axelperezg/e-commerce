@@ -49,6 +49,7 @@ class NotifyProductWebhookJob implements ShouldQueue
         if ($this->product instanceof Product) {
             return [
                 'id' => $this->product->id,
+                'sku' => $this->product->sku,
                 'name' => $this->product->name,
                 'description' => $this->product->description,
                 'event' => $this->event,
@@ -57,6 +58,7 @@ class NotifyProductWebhookJob implements ShouldQueue
 
         return [
             'id' => $this->product['id'],
+            'sku' => $this->product['sku'],
             'name' => $this->product['name'],
             'description' => $this->product['description'],
             'event' => $this->event,

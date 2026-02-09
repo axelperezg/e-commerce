@@ -61,6 +61,7 @@ class ProductObserver
     {
         NotifyProductWebhookJob::dispatch([
             'id' => $product->id,
+            'sku' => $product->sku,
             'name' => $product->name,
             'description' => $product->description,
         ], 'deleted');
