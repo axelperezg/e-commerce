@@ -15,13 +15,6 @@ class ProductObserver
     public function created(Product $product): void
     {
         NotifyProductWebhookJob::dispatch($product, 'created');
-
-        if (! $this->shouldSync()) {
-            return;
-        }
-
-        SyncProductToWhatsApp::dispatch($product, isUpdate: false)
-            ->delay(now()->addSeconds(3));
     }
 
     public function updated(Product $product): void

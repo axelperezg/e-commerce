@@ -17,7 +17,7 @@ class SyncProductMediaToWhatsApp
             return;
         }
 
-        if (empty($model->whatsapp_product_id)) {
+        if ($event->media->collection_name !== 'products') {
             return;
         }
 
@@ -27,7 +27,9 @@ class SyncProductMediaToWhatsApp
             return;
         }
 
-        SyncProductToWhatsApp::dispatch($model, isUpdate: true)
+        $isUpdate = ! empty($model->whatsapp_product_id);
+
+        SyncProductToWhatsApp::dispatch($model, isUpdate: $isUpdate)
             ->delay(now()->addSeconds(3));
     }
 }
