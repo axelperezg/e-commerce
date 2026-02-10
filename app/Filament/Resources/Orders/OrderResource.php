@@ -1,0 +1,191 @@
+<?php
+
+namespace App\Filament\Resources\Orders;
+
+use App\Enums\OrderStatus;
+use App\Filament\Resources\Orders\Pages\CreateOrder;
+use App\Filament\Resources\Orders\Pages\EditOrder;
+use App\Filament\Resources\Orders\Pages\ListOrders;
+use App\Models\Order;
+use App\Models\Product;
+use BackedEnum;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+
+class OrderResource extends Resource
+{
+    protected static ?string $model = Order::class;
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShoppingCart;
+
+    protected static string|\UnitEnum|null $navigationGroup = 'Órdenes';
+
+    protected static ?int $navigationSort = 2;
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Select::make('customer_id')
+                    ->label('Cliente')
+                    ->relationship('customer', 'name')
+                    ->searchable(['name', 'phone_number'])
+                    ->preload()
+                    ->createOptionForm([
+                        TextInput::make('name')
+                            ->required()
+                            ->maxLength(255),
+                        TextInput::make('phone_number')
+                            ->required()
+                            ->unique()
+                            ->maxLength(255),
+                    ])
+                    ->required(),
+
+                Section::make('Dirección de entrega')
+                    ->schema([
+                        TextInput::make('street_address')
+                            ->label('Calle y número')
+                            ->required()
+                            ->maxLength(255),
+                        TextInput::make('neighborhood')
+                            ->label('Colonia')
+                            ->required()
+                            ->maxLength(255),
+                        TextInput::make('postal_code')
+                            ->label('Código postal')
+                            ->required()
+                            ->maxLength(255),
+                        Textarea::make('location_reference')
+                            ->label('Referencia')
+                            ->nullable(),
+                    ])
+                    ->columns(2),
+
+                Select::make('status')
+                    ->options(collect(OrderStatus::cases())->mapWithKeys(
+                        fn (OrderStatus $status): array => [$status->value => $status->label()]
+                    ))
+                    ->default(OrderStatus::Pending->value)
+                    ->required(),
+
+                Section::make('Productos')
+                    ->schema([
+                        Repeater::make('items')
+                            ->relationship()
+                            ->schema([
+                                Select::make('product_id')
+                                    ->label('Producto')
+                                    ->options(Product::query()->pluck('name', 'id'))
+                                    ->searchable()
+                                    ->required()
+                                    ->reactive()
+                                    ->afterStateUpdated(function (Get $get, Set $set): void {
+                                        $product = Product::find($get('product_id'));
+                                        if ($product) {
+                                            $set('unit_price', $product->price);
+                                            $quantity = (int) ($get('quantity') ?: 1);
+                                            $set('subtotal', round($product->price * $quantity, 2));
+                                        }
+                                    }),
+                                TextInput::make('quantity')
+                                    ->integer()
+                                    ->default(1)
+                                    ->minValue(1)
+                                    ->required()
+                                    ->reactive()
+                                    ->afterStateUpdated(function (Get $get, Set $set): void {
+                                        $unitPrice = (float) ($get('unit_price') ?: 0);
+                                        $quantity = (int) ($get('quantity') ?: 1);
+                                        $set('subtotal', round($unitPrice * $quantity, 2));
+                                    }),
+                                TextInput::make('unit_price')
+                                    ->label('Precio unitario')
+                                    ->numeric()
+                                    ->prefix('$')
+                                    ->disabled()
+                                    ->dehydrated(),
+                                TextInput::make('subtotal')
+                                    ->numeric()
+                                    ->prefix('$')
+                                    ->disabled()
+                                    ->dehydrated(),
+                            ])
+                            ->columns(4)
+                            ->defaultItems(1)
+                            ->minItems(1)
+                            ->required(),
+                    ]),
+
+                TextInput::make('total')
+                    ->numeric()
+                    ->prefix('$')
+                    ->disabled()
+                    ->dehydrated()
+                    ->default(0),
+            ]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                TextColumn::make('id')
+                    ->label('# Orden')
+                    ->sortable(),
+                TextColumn::make('customer.name')
+                    ->label('Cliente')
+                    ->searchable(),
+                TextColumn::make('status')
+                    ->badge()
+                    ->formatStateUsing(fn (OrderStatus $state): string => $state->label())
+                    ->color(fn (OrderStatus $state): string => $state->color()),
+                TextColumn::make('total')
+                    ->money('MXN')
+                    ->sortable(),
+                TextColumn::make('items_count')
+                    ->counts('items')
+                    ->label('Productos'),
+                TextColumn::make('created_at')
+                    ->dateTime()
+                    ->sortable(),
+            ])
+            ->defaultSort('created_at', 'desc')
+            ->filters([
+                SelectFilter::make('status')
+                    ->options(collect(OrderStatus::cases())->mapWithKeys(
+                        fn (OrderStatus $status): array => [$status->value => $status->label()]
+                    )),
+            ])
+            ->actions([
+                EditAction::make(),
+                DeleteAction::make(),
+            ])
+            ->bulkActions([
+                DeleteBulkAction::make(),
+            ]);
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListOrders::route('/'),
+            'create' => CreateOrder::route('/create'),
+            'edit' => EditOrder::route('/{record}/edit'),
+        ];
+    }
+}
