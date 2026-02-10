@@ -24,6 +24,59 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ### Setup
 - `composer run setup` - Initial project setup (install dependencies, create .env, generate key, migrate, build assets)
 
+## Architecture Overview
+
+Product catalog management system for "Joyería El Sol" (jewelry store). Filament v4 admin panel that syncs products with WhatsApp Business catalogs via Facebook Graph API v23.0.
+
+### Core Models
+
+- **Product** — name, description, price, sku, stock. Uses Spatie MediaLibrary for single image (collection: `products`, disk: `public`). Tracks WhatsApp sync state via `whatsapp_product_id`, `sync_status` (pending/synced/failed), `sync_error_message`, `last_synced_at`.
+- **Setting** — Singleton for WhatsApp credentials (`access_token`, `catalog_id`, `waba_id`, `phone_number_id`, `currency`). Access via `Setting::instance()`.
+- **User** — Standard auth for Filament panel.
+
+### Key Flows
+
+**Product Creation (Filament):**
+1. User submits form → Product created in DB → `ProductObserver::created()` dispatches `NotifyProductWebhookJob` to n8n
+2. Spatie MediaLibrary uploads image → fires `MediaHasBeenAddedEvent` → `SyncProductMediaToWhatsApp` listener dispatches `SyncProductToWhatsApp` job (ensures image is available before sync)
+
+**Product Update:**
+- Observer checks if WhatsApp-relevant fields changed (`name`, `description`, `price`, `stock`) → queues sync
+- Webhook notification only on `name`/`description` changes
+
+**Excel Import:**
+- `ProductsImport` (Laravel Excel) processes .xlsx/.csv in chunks of 100
+- Uses `updateOrCreate()` by SKU for upserts
+- Dispatches `ProcessProductImage` for image URLs (handles Google Drive URL normalization)
+
+### Queue Jobs
+
+| Job | Purpose |
+|-----|---------|
+| `SyncProductToWhatsApp` | Creates/updates single product in WhatsApp catalog |
+| `SyncProductsToWhatsApp` | Bulk dispatcher for multiple products |
+| `ProcessProductImage` | Downloads and attaches image from URL to product |
+| `NotifyProductWebhookJob` | Sends product events to n8n webhook |
+
+All jobs use `$tries = 3` with backoff. Sync jobs use `updateQuietly()` to avoid re-triggering the Observer.
+
+### WhatsApp Integration (Saloon)
+
+- `app/Http/Integrations/WhatsApp/` — Saloon connector + request classes
+- `app/Services/WhatsAppCatalogService` — Business logic layer
+- Credentials must exist in `Setting` for any sync to occur
+
+### Event-Driven Architecture
+
+- `ProductObserver` — Eloquent lifecycle events (created, updated, deleted)
+- `SyncProductMediaToWhatsApp` listener — Listens to `MediaHasBeenAddedEvent` for image-aware sync
+- Registered in `AppServiceProvider::boot()`
+
+### Filament Resources
+
+- **ProductResource** — CRUD + import action + bulk "Sync to WhatsApp" action
+- **Settings page** — Singleton form for WhatsApp credentials and currency
+
 ---
 
 <laravel-boost-guidelines>
