@@ -17,6 +17,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -40,21 +41,33 @@ class OrderResource extends Resource
     {
         return $schema
             ->components([
-                Select::make('customer_id')
-                    ->label('Cliente')
-                    ->relationship('customer', 'name')
-                    ->searchable(['name', 'phone_number'])
-                    ->preload()
-                    ->createOptionForm([
-                        TextInput::make('name')
+                Grid::make(3)
+                    ->schema([
+                        Select::make('customer_id')
+                            ->label('Cliente')
+                            ->relationship('customer', 'name')
+                            ->searchable(['name', 'phone_number'])
+                            ->preload()
+                            ->createOptionForm([
+                                TextInput::make('name')
+                                    ->required()
+                                    ->maxLength(255),
+                                TextInput::make('phone_number')
+                                    ->required()
+                                    ->unique()
+                                    ->maxLength(255),
+                            ])
                             ->required()
-                            ->maxLength(255),
-                        TextInput::make('phone_number')
+                            ->columnSpan(2),
+                        Select::make('status')
+                            ->options(collect(OrderStatus::cases())->mapWithKeys(
+                                fn (OrderStatus $status): array => [$status->value => $status->label()]
+                            ))
+                            ->default(OrderStatus::Pending->value)
                             ->required()
-                            ->unique()
-                            ->maxLength(255),
+                            ->columnSpan(1),
                     ])
-                    ->required(),
+                    ->columnSpanFull(),
 
                 Section::make('Dirección de entrega')
                     ->schema([
@@ -72,20 +85,16 @@ class OrderResource extends Resource
                             ->maxLength(255),
                         Textarea::make('location_reference')
                             ->label('Referencia')
-                            ->nullable(),
+                            ->nullable()
+                            ->rows(2),
                     ])
-                    ->columns(2),
-
-                Select::make('status')
-                    ->options(collect(OrderStatus::cases())->mapWithKeys(
-                        fn (OrderStatus $status): array => [$status->value => $status->label()]
-                    ))
-                    ->default(OrderStatus::Pending->value)
-                    ->required(),
+                    ->columns(2)
+                    ->columnSpanFull(),
 
                 Section::make('Productos')
                     ->schema([
                         Repeater::make('items')
+                            ->label('')
                             ->relationship()
                             ->schema([
                                 Select::make('product_id')
@@ -94,6 +103,7 @@ class OrderResource extends Resource
                                     ->searchable()
                                     ->required()
                                     ->reactive()
+                                    ->columnSpan(3)
                                     ->afterStateUpdated(function (Get $get, Set $set): void {
                                         $product = Product::find($get('product_id'));
                                         if ($product) {
@@ -103,40 +113,44 @@ class OrderResource extends Resource
                                         }
                                     }),
                                 TextInput::make('quantity')
+                                    ->label('Cantidad')
                                     ->integer()
                                     ->default(1)
                                     ->minValue(1)
                                     ->required()
                                     ->reactive()
+                                    ->columnSpan(1)
                                     ->afterStateUpdated(function (Get $get, Set $set): void {
                                         $unitPrice = (float) ($get('unit_price') ?: 0);
                                         $quantity = (int) ($get('quantity') ?: 1);
                                         $set('subtotal', round($unitPrice * $quantity, 2));
                                     }),
                                 TextInput::make('unit_price')
-                                    ->label('Precio unitario')
+                                    ->label('Precio unit.')
                                     ->numeric()
                                     ->prefix('$')
                                     ->disabled()
-                                    ->dehydrated(),
+                                    ->dehydrated()
+                                    ->columnSpan(1),
                                 TextInput::make('subtotal')
                                     ->numeric()
                                     ->prefix('$')
                                     ->disabled()
-                                    ->dehydrated(),
+                                    ->dehydrated()
+                                    ->columnSpan(1),
                             ])
-                            ->columns(4)
+                            ->columns(6)
                             ->defaultItems(1)
                             ->minItems(1)
                             ->required(),
-                    ]),
-
-                TextInput::make('total')
-                    ->numeric()
-                    ->prefix('$')
-                    ->disabled()
-                    ->dehydrated()
-                    ->default(0),
+                        TextInput::make('total')
+                            ->numeric()
+                            ->prefix('$')
+                            ->disabled()
+                            ->dehydrated()
+                            ->default(0),
+                    ])
+                    ->columnSpanFull(),
             ]);
     }
 
