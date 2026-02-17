@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Filament;
 
+use App\Enums\OrderStatus;
 use App\Filament\Resources\Orders\Pages\CreateOrder;
 use App\Filament\Resources\Orders\Pages\EditOrder;
 use App\Filament\Resources\Orders\Pages\ListOrders;
@@ -46,5 +47,49 @@ class OrderResourceTest extends TestCase
 
         Livewire::test(EditOrder::class, ['record' => $order->id])
             ->assertOk();
+    }
+
+    public function test_pendiente_tab_shows_pending_confirmed_and_shipped_orders(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $pending = Order::factory()->create(['customer_id' => $customer->id, 'status' => OrderStatus::Pending]);
+        $confirmed = Order::factory()->create(['customer_id' => $customer->id, 'status' => OrderStatus::Confirmed]);
+        $shipped = Order::factory()->create(['customer_id' => $customer->id, 'status' => OrderStatus::Shipped]);
+        $delivered = Order::factory()->create(['customer_id' => $customer->id, 'status' => OrderStatus::Delivered]);
+        $cancelled = Order::factory()->create(['customer_id' => $customer->id, 'status' => OrderStatus::Cancelled]);
+
+        Livewire::test(ListOrders::class)
+            ->set('activeTab', 'pendiente')
+            ->assertCanSeeTableRecords([$pending, $confirmed, $shipped])
+            ->assertCanNotSeeTableRecords([$delivered, $cancelled]);
+    }
+
+    public function test_entregada_tab_shows_only_delivered_orders(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $pending = Order::factory()->create(['customer_id' => $customer->id, 'status' => OrderStatus::Pending]);
+        $delivered = Order::factory()->create(['customer_id' => $customer->id, 'status' => OrderStatus::Delivered]);
+        $cancelled = Order::factory()->create(['customer_id' => $customer->id, 'status' => OrderStatus::Cancelled]);
+
+        Livewire::test(ListOrders::class)
+            ->set('activeTab', 'entregada')
+            ->assertCanSeeTableRecords([$delivered])
+            ->assertCanNotSeeTableRecords([$pending, $cancelled]);
+    }
+
+    public function test_cancelada_tab_shows_only_cancelled_orders(): void
+    {
+        $customer = Customer::factory()->create();
+
+        $pending = Order::factory()->create(['customer_id' => $customer->id, 'status' => OrderStatus::Pending]);
+        $delivered = Order::factory()->create(['customer_id' => $customer->id, 'status' => OrderStatus::Delivered]);
+        $cancelled = Order::factory()->create(['customer_id' => $customer->id, 'status' => OrderStatus::Cancelled]);
+
+        Livewire::test(ListOrders::class)
+            ->set('activeTab', 'cancelada')
+            ->assertCanSeeTableRecords([$cancelled])
+            ->assertCanNotSeeTableRecords([$pending, $delivered]);
     }
 }
