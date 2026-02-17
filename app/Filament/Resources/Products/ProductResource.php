@@ -103,7 +103,8 @@ class ProductResource extends Resource
                 SpatieMediaLibraryImageColumn::make('image')
                     ->collection('products')
                     ->circular(),
-                TextColumn::make('name'),
+                TextColumn::make('name')
+                    ->searchable(),
                 TextColumn::make('price')
                     ->money(),
                 TextColumn::make('stock'),
