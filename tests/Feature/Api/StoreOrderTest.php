@@ -14,8 +14,8 @@ class StoreOrderTest extends TestCase
 
     public function test_can_create_order_with_new_customer(): void
     {
-        $product1 = Product::factory()->create(['price' => 100.00, 'sku' => 'SKU-001']);
-        $product2 = Product::factory()->create(['price' => 250.50, 'sku' => 'SKU-002']);
+        $product1 = Product::factory()->create(['price' => 100.00, 'sku' => 'SKU-001', 'stock' => 10]);
+        $product2 = Product::factory()->create(['price' => 250.50, 'sku' => 'SKU-002', 'stock' => 10]);
 
         $response = $this->postJson('/api/orders', [
             'customer' => [
@@ -89,7 +89,7 @@ class StoreOrderTest extends TestCase
             'phone_number' => '+5214421234567',
         ]);
 
-        $product = Product::factory()->create(['price' => 50.00, 'sku' => 'SKU-003']);
+        $product = Product::factory()->create(['price' => 50.00, 'sku' => 'SKU-003', 'stock' => 10]);
 
         $response = $this->postJson('/api/orders', [
             'customer' => [
@@ -169,7 +169,7 @@ class StoreOrderTest extends TestCase
 
     public function test_validation_requires_address_fields(): void
     {
-        $product = Product::factory()->create(['sku' => 'SKU-004']);
+        $product = Product::factory()->create(['sku' => 'SKU-004', 'stock' => 10]);
 
         $response = $this->postJson('/api/orders', [
             'customer' => [
@@ -191,7 +191,7 @@ class StoreOrderTest extends TestCase
 
     public function test_location_reference_is_optional(): void
     {
-        $product = Product::factory()->create(['price' => 100.00, 'sku' => 'SKU-005']);
+        $product = Product::factory()->create(['price' => 100.00, 'sku' => 'SKU-005', 'stock' => 10]);
 
         $response = $this->postJson('/api/orders', [
             'customer' => [
@@ -208,5 +208,83 @@ class StoreOrderTest extends TestCase
 
         $response->assertStatus(201);
         $response->assertJsonPath('data.location_reference', null);
+    }
+
+    public function test_returns_422_with_error_when_single_product_has_insufficient_stock(): void
+    {
+        $product = Product::factory()->create(['sku' => 'SKU-LOW', 'stock' => 1]);
+
+        $response = $this->postJson('/api/orders', [
+            'customer' => [
+                'name' => 'Test User',
+                'phone_number' => '+521000000',
+            ],
+            'items' => [
+                ['sku' => 'SKU-LOW', 'quantity' => 5],
+            ],
+            'street_address' => 'Calle 1',
+            'neighborhood' => 'Centro',
+            'postal_code' => '76000',
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJson([
+            'errors' => [
+                'items.0.quantity' => ["El producto 'SKU-LOW' solo tiene 1 unidades disponibles, se solicitaron 5."],
+            ],
+        ]);
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    public function test_returns_422_with_all_errors_when_multiple_products_have_insufficient_stock(): void
+    {
+        Product::factory()->create(['sku' => 'SKU-A', 'stock' => 2]);
+        Product::factory()->create(['sku' => 'SKU-B', 'stock' => 0]);
+
+        $response = $this->postJson('/api/orders', [
+            'customer' => [
+                'name' => 'Test User',
+                'phone_number' => '+521000001',
+            ],
+            'items' => [
+                ['sku' => 'SKU-A', 'quantity' => 10],
+                ['sku' => 'SKU-B', 'quantity' => 3],
+            ],
+            'street_address' => 'Calle 1',
+            'neighborhood' => 'Centro',
+            'postal_code' => '76000',
+        ]);
+
+        $response->assertStatus(422);
+        $response->assertJson([
+            'errors' => [
+                'items.0.quantity' => ["El producto 'SKU-A' solo tiene 2 unidades disponibles, se solicitaron 10."],
+                'items.1.quantity' => ["El producto 'SKU-B' solo tiene 0 unidades disponibles, se solicitaron 3."],
+            ],
+        ]);
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    public function test_successful_order_decrements_product_stock(): void
+    {
+        $product1 = Product::factory()->create(['price' => 100.00, 'sku' => 'SKU-DEC1', 'stock' => 10]);
+        $product2 = Product::factory()->create(['price' => 50.00, 'sku' => 'SKU-DEC2', 'stock' => 5]);
+
+        $this->postJson('/api/orders', [
+            'customer' => [
+                'name' => 'Test User',
+                'phone_number' => '+521000002',
+            ],
+            'items' => [
+                ['sku' => 'SKU-DEC1', 'quantity' => 3],
+                ['sku' => 'SKU-DEC2', 'quantity' => 2],
+            ],
+            'street_address' => 'Calle 1',
+            'neighborhood' => 'Centro',
+            'postal_code' => '76000',
+        ])->assertStatus(201);
+
+        $this->assertDatabaseHas('products', ['sku' => 'SKU-DEC1', 'stock' => 7]);
+        $this->assertDatabaseHas('products', ['sku' => 'SKU-DEC2', 'stock' => 3]);
     }
 }

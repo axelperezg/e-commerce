@@ -7,15 +7,38 @@ use App\Http\Resources\OrderResource;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
 class OrderController extends Controller
 {
-    public function store(StoreOrderRequest $request): OrderResource
+    public function store(StoreOrderRequest $request): OrderResource|JsonResponse
     {
         $validated = $request->validated();
 
-        $order = DB::transaction(function () use ($validated): Order {
+        $skus = array_column($validated['items'], 'sku');
+        $products = Product::query()->whereIn('sku', $skus)->get()->keyBy('sku');
+
+        $stockErrors = [];
+
+        foreach ($validated['items'] as $index => $item) {
+            $product = $products->get($item['sku']);
+
+            if ($product && ! $product->hasStock($item['quantity'])) {
+                $stockErrors["items.{$index}.quantity"] = [
+                    "El producto '{$item['sku']}' solo tiene {$product->getStock()} unidades disponibles, se solicitaron {$item['quantity']}.",
+                ];
+            }
+        }
+
+        if (! empty($stockErrors)) {
+            return response()->json([
+                'message' => 'Stock insuficiente para uno o más productos.',
+                'errors' => $stockErrors,
+            ], 422);
+        }
+
+        $order = DB::transaction(function () use ($validated, $products): Order {
             $customer = Customer::updateOrCreate(
                 ['phone_number' => $validated['customer']['phone_number']],
                 ['name' => $validated['customer']['name']],
@@ -31,7 +54,9 @@ class OrderController extends Controller
             $total = 0;
 
             foreach ($validated['items'] as $item) {
-                $product = Product::where('sku', $item['sku'])->firstOrFail();
+                $product = $products->get($item['sku']);
+                $product->reduceStock($item['quantity']);
+
                 $unitPrice = $product->price;
                 $subtotal = round($unitPrice * $item['quantity'], 2);
 
