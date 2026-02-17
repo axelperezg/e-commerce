@@ -31,4 +31,28 @@ enum OrderStatus: string
             self::Cancelled => 'danger',
         };
     }
+
+    /**
+     * @return list<self>
+     */
+    public function transitions(): array
+    {
+        return match ($this) {
+            self::Pending => [self::Confirmed, self::Cancelled],
+            self::Confirmed => [self::Shipped, self::Cancelled],
+            self::Shipped => [self::Delivered],
+            self::Delivered, self::Cancelled => [],
+        };
+    }
+
+    public function transitionLabel(): string
+    {
+        return match ($this) {
+            self::Confirmed => 'Confirmar',
+            self::Shipped => 'Enviar',
+            self::Delivered => 'Entregar',
+            self::Cancelled => 'Cancelar',
+            self::Pending => '',
+        };
+    }
 }

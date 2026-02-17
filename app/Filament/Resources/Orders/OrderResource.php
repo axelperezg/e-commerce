@@ -9,6 +9,7 @@ use App\Filament\Resources\Orders\Pages\ListOrders;
 use App\Models\Order;
 use App\Models\Product;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -16,6 +17,7 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
@@ -24,7 +26,6 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class OrderResource extends Resource
@@ -59,12 +60,17 @@ class OrderResource extends Resource
                             ])
                             ->required()
                             ->columnSpan(2),
-                        Select::make('status')
-                            ->options(collect(OrderStatus::cases())->mapWithKeys(
-                                fn (OrderStatus $status): array => [$status->value => $status->label()]
-                            ))
-                            ->default(OrderStatus::Pending->value)
-                            ->required()
+                        TextInput::make('status')
+                            ->label('Estado')
+                            ->disabled()
+                            ->dehydrated(false)
+                            ->formatStateUsing(function (mixed $state): string {
+                                if ($state instanceof OrderStatus) {
+                                    return $state->label();
+                                }
+
+                                return (OrderStatus::tryFrom((string) $state) ?? OrderStatus::Pending)->label();
+                            })
                             ->columnSpan(1),
                     ])
                     ->columnSpanFull(),
@@ -179,13 +185,60 @@ class OrderResource extends Resource
                     ->sortable(),
             ])
             ->defaultSort('created_at', 'desc')
-            ->filters([
-                SelectFilter::make('status')
-                    ->options(collect(OrderStatus::cases())->mapWithKeys(
-                        fn (OrderStatus $status): array => [$status->value => $status->label()]
-                    )),
-            ])
+            ->filters([])
             ->actions([
+                Action::make('confirm')
+                    ->label(OrderStatus::Confirmed->transitionLabel())
+                    ->icon(Heroicon::OutlinedCheck)
+                    ->color('info')
+                    ->requiresConfirmation()
+                    ->modalHeading('Confirmar orden')
+                    ->modalDescription('¿Estás seguro de que deseas confirmar esta orden?')
+                    ->modalSubmitActionLabel('Sí, confirmar')
+                    ->visible(fn (Order $record): bool => in_array(OrderStatus::Confirmed, $record->status->transitions()))
+                    ->action(function (Order $record): void {
+                        $record->update(['status' => OrderStatus::Confirmed]);
+                        Notification::make()->title('Orden confirmada')->success()->send();
+                    }),
+                Action::make('ship')
+                    ->label(OrderStatus::Shipped->transitionLabel())
+                    ->icon(Heroicon::OutlinedTruck)
+                    ->color('primary')
+                    ->requiresConfirmation()
+                    ->modalHeading('Marcar como enviada')
+                    ->modalDescription('¿Estás seguro de que deseas marcar esta orden como enviada?')
+                    ->modalSubmitActionLabel('Sí, enviar')
+                    ->visible(fn (Order $record): bool => in_array(OrderStatus::Shipped, $record->status->transitions()))
+                    ->action(function (Order $record): void {
+                        $record->update(['status' => OrderStatus::Shipped]);
+                        Notification::make()->title('Orden enviada')->success()->send();
+                    }),
+                Action::make('deliver')
+                    ->label(OrderStatus::Delivered->transitionLabel())
+                    ->icon(Heroicon::OutlinedCheckBadge)
+                    ->color('success')
+                    ->requiresConfirmation()
+                    ->modalHeading('Marcar como entregada')
+                    ->modalDescription('¿Estás seguro de que deseas marcar esta orden como entregada?')
+                    ->modalSubmitActionLabel('Sí, entregar')
+                    ->visible(fn (Order $record): bool => in_array(OrderStatus::Delivered, $record->status->transitions()))
+                    ->action(function (Order $record): void {
+                        $record->update(['status' => OrderStatus::Delivered]);
+                        Notification::make()->title('Orden entregada')->success()->send();
+                    }),
+                Action::make('cancel')
+                    ->label(OrderStatus::Cancelled->transitionLabel())
+                    ->icon(Heroicon::OutlinedXMark)
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalHeading('Cancelar orden')
+                    ->modalDescription('¿Estás seguro de que deseas cancelar esta orden? Esta acción no se puede deshacer.')
+                    ->modalSubmitActionLabel('Sí, cancelar')
+                    ->visible(fn (Order $record): bool => in_array(OrderStatus::Cancelled, $record->status->transitions()))
+                    ->action(function (Order $record): void {
+                        $record->update(['status' => OrderStatus::Cancelled]);
+                        Notification::make()->title('Orden cancelada')->success()->send();
+                    }),
                 EditAction::make(),
                 DeleteAction::make(),
             ])

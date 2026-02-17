@@ -9,6 +9,7 @@ use App\Filament\Resources\Orders\Pages\ListOrders;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\User;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -91,5 +92,44 @@ class OrderResourceTest extends TestCase
             ->set('activeTab', 'cancelada')
             ->assertCanSeeTableRecords([$cancelled])
             ->assertCanNotSeeTableRecords([$pending, $delivered]);
+    }
+
+    public function test_pending_order_shows_confirm_and_cancel_actions_only(): void
+    {
+        $customer = Customer::factory()->create();
+        $order = Order::factory()->create(['customer_id' => $customer->id, 'status' => OrderStatus::Pending]);
+
+        Livewire::test(ListOrders::class)
+            ->assertActionVisible(TestAction::make('confirm')->table($order))
+            ->assertActionVisible(TestAction::make('cancel')->table($order))
+            ->assertActionHidden(TestAction::make('ship')->table($order))
+            ->assertActionHidden(TestAction::make('deliver')->table($order));
+    }
+
+    public function test_shipped_order_shows_deliver_action_only(): void
+    {
+        $customer = Customer::factory()->create();
+        $order = Order::factory()->create(['customer_id' => $customer->id, 'status' => OrderStatus::Shipped]);
+
+        Livewire::test(ListOrders::class)
+            ->assertActionVisible(TestAction::make('deliver')->table($order))
+            ->assertActionHidden(TestAction::make('confirm')->table($order))
+            ->assertActionHidden(TestAction::make('ship')->table($order))
+            ->assertActionHidden(TestAction::make('cancel')->table($order));
+    }
+
+    public function test_confirm_action_transitions_pending_order_to_confirmed(): void
+    {
+        $customer = Customer::factory()->create();
+        $order = Order::factory()->create(['customer_id' => $customer->id, 'status' => OrderStatus::Pending]);
+
+        Livewire::test(ListOrders::class)
+            ->callAction(TestAction::make('confirm')->table($order))
+            ->assertNotified();
+
+        $this->assertDatabaseHas(Order::class, [
+            'id' => $order->id,
+            'status' => OrderStatus::Confirmed->value,
+        ]);
     }
 }
