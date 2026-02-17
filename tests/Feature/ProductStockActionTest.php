@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Resources\Products\Pages\ListProducts;
 use App\Models\Product;
 use App\Models\User;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -28,7 +29,7 @@ class ProductStockActionTest extends TestCase
         $product = Product::factory()->create(['stock' => 10]);
 
         Livewire::test(ListProducts::class)
-            ->callTableAction('add_stock', $product, data: [
+            ->callAction(TestAction::make('add_stock')->table($product), data: [
                 'quantity' => 5,
             ]);
 
@@ -40,7 +41,7 @@ class ProductStockActionTest extends TestCase
         $product = Product::factory()->create(['stock' => 10]);
 
         Livewire::test(ListProducts::class)
-            ->callTableAction('reduce_stock', $product, data: [
+            ->callAction(TestAction::make('reduce_stock')->table($product), data: [
                 'quantity' => 4,
             ]);
 
@@ -52,7 +53,7 @@ class ProductStockActionTest extends TestCase
         $product = Product::factory()->create(['stock' => 2]);
 
         Livewire::test(ListProducts::class)
-            ->callTableAction('reduce_stock', $product, data: [
+            ->callAction(TestAction::make('reduce_stock')->table($product), data: [
                 'quantity' => 3,
             ]);
 

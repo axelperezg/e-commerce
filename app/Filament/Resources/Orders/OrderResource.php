@@ -10,6 +10,7 @@ use App\Models\Order;
 use App\Models\Product;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -186,7 +187,7 @@ class OrderResource extends Resource
             ])
             ->defaultSort('created_at', 'desc')
             ->filters([])
-            ->actions([
+            ->recordActions([
                 Action::make('confirm')
                     ->label(OrderStatus::Confirmed->transitionLabel())
                     ->icon(Heroicon::OutlinedCheck)
@@ -236,14 +237,17 @@ class OrderResource extends Resource
                     ->modalSubmitActionLabel('Sí, cancelar')
                     ->visible(fn (Order $record): bool => in_array(OrderStatus::Cancelled, $record->status->transitions()))
                     ->action(function (Order $record): void {
+                        $record->restoreStock();
                         $record->update(['status' => OrderStatus::Cancelled]);
                         Notification::make()->title('Orden cancelada')->success()->send();
                     }),
                 EditAction::make(),
                 DeleteAction::make(),
             ])
-            ->bulkActions([
-                DeleteBulkAction::make(),
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    DeleteBulkAction::make(),
+                ]),
             ]);
     }
 

@@ -457,4 +457,7 @@ Authenticate before testing panel functionality. Filament uses Livewire, so use 
 **Recent breaking changes to Filament:**
 - File visibility is `private` by default. Use `->visibility('public')` for public access.
 - `Grid`, `Section`, and `Fieldset` no longer span all columns by default.
+- `->actions([...])` is deprecated — use `->recordActions([...])` instead.
+- `->bulkActions([...])` is deprecated — use `->toolbarActions([BulkActionGroup::make([...])])` instead.
+- `->callTableAction('name', $record)` in tests is deprecated — use `->callAction(TestAction::make('name')->table($record))` instead.
 </laravel-boost-guidelines>

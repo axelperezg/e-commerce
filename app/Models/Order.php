@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class Order extends Model
 {
@@ -49,5 +50,14 @@ class Order extends Model
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    public function restoreStock(): void
+    {
+        DB::transaction(function (): void {
+            $this->items()->with('product')->get()->each(function (OrderItem $item): void {
+                $item->product->addStock($item->quantity);
+            });
+        });
     }
 }

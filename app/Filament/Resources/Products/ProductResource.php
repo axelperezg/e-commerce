@@ -14,6 +14,7 @@ use App\Services\WhatsAppCatalogService;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -139,7 +140,7 @@ class ProductResource extends Resource
             ->filters([
                 //
             ])
-            ->actions([
+            ->recordActions([
                 Action::make('add_stock')
                     ->label('Add Stock')
                     ->icon(Heroicon::Plus)
@@ -241,56 +242,58 @@ class ProductResource extends Resource
                 EditAction::make(),
                 DeleteAction::make(),
             ])
-            ->bulkActions([
-                BulkAction::make('bulk_add_stock')
-                    ->label('Add Stock')
-                    ->icon(Heroicon::Plus)
-                    ->color('success')
-                    ->schema([
-                        TextInput::make('quantity')
-                            ->integer()
-                            ->minValue(1)
-                            ->required(),
-                    ])
-                    ->action(function ($records, array $data): void {
-                        $quantity = (int) $data['quantity'];
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('bulk_add_stock')
+                        ->label('Add Stock')
+                        ->icon(Heroicon::Plus)
+                        ->color('success')
+                        ->schema([
+                            TextInput::make('quantity')
+                                ->integer()
+                                ->minValue(1)
+                                ->required(),
+                        ])
+                        ->action(function ($records, array $data): void {
+                            $quantity = (int) $data['quantity'];
 
-                        $records->each(function (Product $product) use ($quantity): void {
-                            $product->addStock($quantity);
-                        });
+                            $records->each(function (Product $product) use ($quantity): void {
+                                $product->addStock($quantity);
+                            });
 
-                        Notification::make()
-                            ->title('Stock updated')
-                            ->body("Added {$quantity} units to {$records->count()} product(s).")
-                            ->success()
-                            ->send();
-                    })
-                    ->deselectRecordsAfterCompletion(),
-                BulkAction::make('sync_all_whatsapp')
-                    ->label('Sync to WhatsApp')
-                    ->icon(Heroicon::ArrowPath)
-                    ->color('primary')
-                    ->requiresConfirmation()
-                    ->modalHeading('Sync Products to WhatsApp')
-                    ->modalDescription(fn ($records): string => "Are you sure you want to sync {$records->count()} product(s) to WhatsApp? This will be processed in the background.")
-                    ->visible(function (): bool {
-                        $setting = Setting::query()->first();
+                            Notification::make()
+                                ->title('Stock updated')
+                                ->body("Added {$quantity} units to {$records->count()} product(s).")
+                                ->success()
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                    BulkAction::make('sync_all_whatsapp')
+                        ->label('Sync to WhatsApp')
+                        ->icon(Heroicon::ArrowPath)
+                        ->color('primary')
+                        ->requiresConfirmation()
+                        ->modalHeading('Sync Products to WhatsApp')
+                        ->modalDescription(fn ($records): string => "Are you sure you want to sync {$records->count()} product(s) to WhatsApp? This will be processed in the background.")
+                        ->visible(function (): bool {
+                            $setting = Setting::query()->first();
 
-                        return $setting && ! empty($setting->access_token);
-                    })
-                    ->action(function ($records): void {
-                        $productIds = $records->pluck('id');
+                            return $setting && ! empty($setting->access_token);
+                        })
+                        ->action(function ($records): void {
+                            $productIds = $records->pluck('id');
 
-                        SyncProductsToWhatsApp::dispatch($productIds);
+                            SyncProductsToWhatsApp::dispatch($productIds);
 
-                        Notification::make()
-                            ->title('WhatsApp sync queued')
-                            ->body("{$productIds->count()} product(s) are being synced in the background.")
-                            ->success()
-                            ->send();
-                    })
-                    ->deselectRecordsAfterCompletion(),
-                DeleteBulkAction::make(),
+                            Notification::make()
+                                ->title('WhatsApp sync queued')
+                                ->body("{$productIds->count()} product(s) are being synced in the background.")
+                                ->success()
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                    DeleteBulkAction::make(),
+                ]),
             ]);
     }
 

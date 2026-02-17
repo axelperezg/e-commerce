@@ -8,6 +8,8 @@ use App\Filament\Resources\Orders\Pages\EditOrder;
 use App\Filament\Resources\Orders\Pages\ListOrders;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Product;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -131,5 +133,57 @@ class OrderResourceTest extends TestCase
             'id' => $order->id,
             'status' => OrderStatus::Confirmed->value,
         ]);
+    }
+
+    public function test_cancel_action_on_pending_order_restores_product_stock(): void
+    {
+        $product = Product::factory()->create(['stock' => 10]);
+        $order = Order::factory()->create(['status' => OrderStatus::Pending]);
+        OrderItem::factory()->create([
+            'order_id' => $order->id,
+            'product_id' => $product->id,
+            'quantity' => 3,
+        ]);
+
+        Livewire::test(ListOrders::class)
+            ->callAction(TestAction::make('cancel')->table($order))
+            ->assertNotified();
+
+        $this->assertDatabaseHas(Order::class, ['id' => $order->id, 'status' => OrderStatus::Cancelled->value]);
+        $this->assertDatabaseHas(Product::class, ['id' => $product->id, 'stock' => 13]);
+    }
+
+    public function test_cancel_action_on_confirmed_order_restores_product_stock(): void
+    {
+        $product = Product::factory()->create(['stock' => 5]);
+        $order = Order::factory()->create(['status' => OrderStatus::Confirmed]);
+        OrderItem::factory()->create([
+            'order_id' => $order->id,
+            'product_id' => $product->id,
+            'quantity' => 2,
+        ]);
+
+        Livewire::test(ListOrders::class)
+            ->callAction(TestAction::make('cancel')->table($order))
+            ->assertNotified();
+
+        $this->assertDatabaseHas(Order::class, ['id' => $order->id, 'status' => OrderStatus::Cancelled->value]);
+        $this->assertDatabaseHas(Product::class, ['id' => $product->id, 'stock' => 7]);
+    }
+
+    public function test_cancel_action_restores_stock_for_multiple_items(): void
+    {
+        $productA = Product::factory()->create(['stock' => 10]);
+        $productB = Product::factory()->create(['stock' => 20]);
+        $order = Order::factory()->create(['status' => OrderStatus::Pending]);
+        OrderItem::factory()->create(['order_id' => $order->id, 'product_id' => $productA->id, 'quantity' => 4]);
+        OrderItem::factory()->create(['order_id' => $order->id, 'product_id' => $productB->id, 'quantity' => 6]);
+
+        Livewire::test(ListOrders::class)
+            ->callAction(TestAction::make('cancel')->table($order))
+            ->assertNotified();
+
+        $this->assertDatabaseHas(Product::class, ['id' => $productA->id, 'stock' => 14]);
+        $this->assertDatabaseHas(Product::class, ['id' => $productB->id, 'stock' => 26]);
     }
 }
