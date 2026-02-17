@@ -25,7 +25,7 @@ class ListProducts extends ListRecords
                 ->label('Import Products')
                 ->icon(Heroicon::ArrowUpTray)
                 ->color('gray')
-                ->form([
+                ->schema([
                     Placeholder::make('instructions')
                         ->content(new HtmlString(
                             '<div class="text-sm text-gray-600 dark:text-gray-400">'.

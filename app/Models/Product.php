@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Exceptions\InsufficientStockException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -49,5 +50,56 @@ class Product extends Model implements HasMedia
         $this->addMediaCollection('products')
             ->useDisk('public')
             ->singleFile();
+    }
+
+    public function getStock(): int
+    {
+        return (int) $this->stock;
+    }
+
+    public function addStock(int $quantity): self
+    {
+        if ($quantity <= 0) {
+            throw new \InvalidArgumentException('Quantity must be greater than zero.');
+        }
+
+        $this->increment('stock', $quantity);
+
+        return $this->refresh();
+    }
+
+    /**
+     * @throws InsufficientStockException
+     */
+    public function reduceStock(int $quantity): self
+    {
+        if ($quantity <= 0) {
+            throw new \InvalidArgumentException('Quantity must be greater than zero.');
+        }
+
+        if (! $this->hasStock($quantity)) {
+            throw new InsufficientStockException(
+                currentStock: $this->getStock(),
+                requestedQuantity: $quantity,
+            );
+        }
+
+        $this->decrement('stock', $quantity);
+
+        return $this->refresh();
+    }
+
+    public function inStock(): bool
+    {
+        return $this->getStock() > 0;
+    }
+
+    public function hasStock(int $quantity): bool
+    {
+        if ($quantity <= 0) {
+            return false;
+        }
+
+        return $this->getStock() >= $quantity;
     }
 }

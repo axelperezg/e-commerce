@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Products;
 
+use App\Exceptions\InsufficientStockException;
 use App\Filament\Resources\Products\Pages\CreateProduct;
 use App\Filament\Resources\Products\Pages\EditProduct;
 use App\Filament\Resources\Products\Pages\ListProducts;
@@ -107,7 +108,13 @@ class ProductResource extends Resource
                     ->searchable(),
                 TextColumn::make('price')
                     ->money(),
-                TextColumn::make('stock'),
+                TextColumn::make('stock')
+                    ->badge()
+                    ->color(fn (int $state): string => match (true) {
+                        $state === 0 => 'danger',
+                        $state <= 5 => 'warning',
+                        default => 'success',
+                    }),
                 IconColumn::make('sync_status')
                     ->label('WhatsApp')
                     ->icon(fn (?string $state): Heroicon => match ($state) {
@@ -133,6 +140,53 @@ class ProductResource extends Resource
                 //
             ])
             ->actions([
+                Action::make('add_stock')
+                    ->label('Add Stock')
+                    ->icon(Heroicon::Plus)
+                    ->color('success')
+                    ->schema([
+                        TextInput::make('quantity')
+                            ->integer()
+                            ->minValue(1)
+                            ->required(),
+                    ])
+                    ->action(function (Product $record, array $data): void {
+                        $record->addStock((int) $data['quantity']);
+
+                        Notification::make()
+                            ->title('Stock updated')
+                            ->body("New stock: {$record->getStock()}")
+                            ->success()
+                            ->send();
+                    }),
+                Action::make('reduce_stock')
+                    ->label('Reduce Stock')
+                    ->icon(Heroicon::Minus)
+                    ->color('warning')
+                    ->schema([
+                        TextInput::make('quantity')
+                            ->integer()
+                            ->minValue(1)
+                            ->maxValue(fn (Product $record): int => $record->getStock())
+                            ->required(),
+                    ])
+                    ->action(function (Product $record, array $data): void {
+                        try {
+                            $record->reduceStock((int) $data['quantity']);
+
+                            Notification::make()
+                                ->title('Stock updated')
+                                ->body("New stock: {$record->getStock()}")
+                                ->success()
+                                ->send();
+                        } catch (InsufficientStockException $e) {
+                            Notification::make()
+                                ->title('Unable to reduce stock')
+                                ->body($e->getMessage())
+                                ->danger()
+                                ->send();
+                        }
+                    }),
                 Action::make('sync_whatsapp')
                     ->label('Sync to WhatsApp')
                     ->icon(Heroicon::ArrowPath)
@@ -188,6 +242,30 @@ class ProductResource extends Resource
                 DeleteAction::make(),
             ])
             ->bulkActions([
+                BulkAction::make('bulk_add_stock')
+                    ->label('Add Stock')
+                    ->icon(Heroicon::Plus)
+                    ->color('success')
+                    ->schema([
+                        TextInput::make('quantity')
+                            ->integer()
+                            ->minValue(1)
+                            ->required(),
+                    ])
+                    ->action(function ($records, array $data): void {
+                        $quantity = (int) $data['quantity'];
+
+                        $records->each(function (Product $product) use ($quantity): void {
+                            $product->addStock($quantity);
+                        });
+
+                        Notification::make()
+                            ->title('Stock updated')
+                            ->body("Added {$quantity} units to {$records->count()} product(s).")
+                            ->success()
+                            ->send();
+                    })
+                    ->deselectRecordsAfterCompletion(),
                 BulkAction::make('sync_all_whatsapp')
                     ->label('Sync to WhatsApp')
                     ->icon(Heroicon::ArrowPath)
