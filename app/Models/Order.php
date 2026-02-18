@@ -55,15 +55,7 @@ class Order extends Model
 
     public function restoreStock(): void
     {
-        Log::info('Initiating stock restoration for cancelled order', [
-            'order_id' => $this->id,
-        ]);
         DB::transaction(function (): void {
-            Log::info('Restoring stock for cancelled order', [
-                'order_id' => $this->id,
-                'total_items' => $this->items()->count(),
-            ]);
-
             $this->items()->with('product')->get()->each(function (OrderItem $item): void {
                 $beforeStock = $item->product->stock;
                 $item->product->addStock($item->quantity);
