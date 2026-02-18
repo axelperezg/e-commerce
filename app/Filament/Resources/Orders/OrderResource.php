@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Orders;
 
+use App\Actions\CancelOrderAction;
 use App\Enums\OrderStatus;
 use App\Filament\Resources\Orders\Pages\CreateOrder;
 use App\Filament\Resources\Orders\Pages\EditOrder;
@@ -236,9 +237,8 @@ class OrderResource extends Resource
                     ->modalDescription('¿Estás seguro de que deseas cancelar esta orden? Esta acción no se puede deshacer.')
                     ->modalSubmitActionLabel('Sí, cancelar')
                     ->visible(fn (Order $record): bool => in_array(OrderStatus::Cancelled, $record->status->transitions()))
-                    ->action(function (Order $record): void {
-                        $record->restoreStock();
-                        $record->update(['status' => OrderStatus::Cancelled]);
+                    ->action(function (Order $record, CancelOrderAction $action): void {
+                        $action->execute($record);
                         Notification::make()->title('Orden cancelada')->success()->send();
                     }),
                 EditAction::make(),

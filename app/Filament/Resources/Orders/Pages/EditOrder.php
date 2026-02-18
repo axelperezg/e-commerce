@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Orders\Pages;
 
+use App\Actions\CancelOrderAction;
 use App\Enums\OrderStatus;
 use App\Filament\Resources\Orders\OrderResource;
 use Filament\Actions\Action;
@@ -56,9 +57,8 @@ class EditOrder extends EditRecord
                 ->color('danger')
                 ->requiresConfirmation()
                 ->visible(fn (): bool => in_array(OrderStatus::Cancelled, $this->getRecord()->status->transitions()))
-                ->action(function (): void {
-                    $this->getRecord()->restoreStock();
-                    $this->getRecord()->update(['status' => OrderStatus::Cancelled]);
+                ->action(function (CancelOrderAction $action): void {
+                    $action->execute($this->getRecord());
                     Notification::make()->title('Orden cancelada')->success()->send();
                     $this->redirect(static::getResource()::getUrl('edit', ['record' => $this->getRecord()]));
                 }),
