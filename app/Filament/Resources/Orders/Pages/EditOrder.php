@@ -57,6 +57,7 @@ class EditOrder extends EditRecord
                 ->requiresConfirmation()
                 ->visible(fn (): bool => in_array(OrderStatus::Cancelled, $this->getRecord()->status->transitions()))
                 ->action(function (): void {
+                    $this->getRecord()->restoreStock();
                     $this->getRecord()->update(['status' => OrderStatus::Cancelled]);
                     Notification::make()->title('Orden cancelada')->success()->send();
                     $this->redirect(static::getResource()::getUrl('edit', ['record' => $this->getRecord()]));

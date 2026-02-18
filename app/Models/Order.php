@@ -3,12 +3,12 @@
 namespace App\Models;
 
 use App\Enums\OrderStatus;
-use App\Jobs\SyncProductToWhatsApp;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class Order extends Model
 {
@@ -55,14 +55,28 @@ class Order extends Model
 
     public function restoreStock(): void
     {
+        Log::info('Initiating stock restoration for cancelled order', [
+            'order_id' => $this->id,
+        ]);
         DB::transaction(function (): void {
-            $this->items()->with('product')->get()->each(function (OrderItem $item): void {
-                $item->product->addStock($item->quantity);
+            Log::info('Restoring stock for cancelled order', [
+                'order_id' => $this->id,
+                'total_items' => $this->items()->count(),
+            ]);
 
-                if ($item->product->whatsapp_product_id) {
-                    SyncProductToWhatsApp::dispatch($item->product, isUpdate: true)
-                        ->delay(now()->addSeconds(3));
-                }
+            $this->items()->with('product')->get()->each(function (OrderItem $item): void {
+                $beforeStock = $item->product->stock;
+                $item->product->addStock($item->quantity);
+                $afterStock = $item->product->stock;
+
+                Log::info('Stock restored', [
+                    'order_id' => $this->id,
+                    'product_id' => $item->product_id,
+                    'product_name' => $item->product->name,
+                    'quantity_restored' => $item->quantity,
+                    'stock_before' => $beforeStock,
+                    'stock_after' => $afterStock,
+                ]);
             });
         });
     }
