@@ -1,146 +1,501 @@
-# HWA E-Commerce -- Agent Reference
+# CLAUDE.md
 
-Laravel 12 + Filament v4 e-commerce admin panel (PHP 8.2+, Tailwind CSS v4, Vite 7, PHPUnit 11).
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Build & Dev Commands
+## Common Commands
 
-```bash
-composer run setup              # First-time setup (deps, .env, key, migrate, npm)
-composer run dev                # Start all services (Laravel, Vite, Queue, Logs)
-npm run build                   # Production asset build
+### Development
+
+- `composer run dev` - Start the development server (runs Laravel, Vite, Queue worker, and Pail logs concurrently)
+- `php artisan serve` - Start Laravel development server only
+- `npm run dev` - Start Vite development server only
+
+### Building
+
+- `npm run build` - Build assets for production with Vite
+
+### Testing
+
+- `php artisan test --compact` - Run all tests
+- `php artisan test --compact tests/Feature/ExampleTest.php` - Run tests in a specific file
+- `php artisan test --compact --filter=testName` - Run a specific test by name
+
+### Code Quality
+
+- `vendor/bin/pint --dirty` - Run Laravel Pint on modified files (run before finalizing changes)
+- `vendor/bin/pint` - Run Laravel Pint on all files
+
+### Setup
+
+- `composer run setup` - Initial project setup (install dependencies, create .env, generate key, migrate, build assets)
+
+## Architecture Overview
+
+E-commerce management system for "Joyería El Sol" (jewelry store). Filament v4 admin panel with order management, stock control, and WhatsApp Business catalog sync via Facebook Graph API v23.0. Exposes a REST API for external order placement.
+
+### Core Models
+
+- **Product** — `name`, `description`, `price`, `sku`, `stock`. Uses Spatie MediaLibrary for single image (collection: `products`, disk: `public`). Tracks WhatsApp sync via `whatsapp_product_id`, `sync_status` (pending/synced/failed), `sync_error_message`, `last_synced_at`. Methods: `addStock()`, `reduceStock()`, `inStock()`, `hasStock()`.
+- **Customer** — `name`, `phone_number`. Has many Orders.
+- **Order** — `customer_id`, `status` (OrderStatus enum), address fields (`street_address`, `neighborhood`, `postal_code`, `location_reference`), `total`. Method: `restoreStock()` (transactional, called on cancellation).
+- **OrderItem** — `order_id`, `product_id`, `quantity`, `unit_price`, `subtotal`. Belongs to Order and Product.
+- **Setting** — Singleton for WhatsApp credentials (`access_token`, `catalog_id`, `waba_id`, `phone_number_id`, `currency`). Access via `Setting::instance()`.
+- **User** — Standard auth for Filament panel.
+
+### Enums
+
+- **OrderStatus** — String-backed: `Pending`, `Confirmed`, `Shipped`, `Delivered`, `Cancelled`. Methods: `label()` (Spanish), `color()` (Filament badge colors), `transitions()` (allowed state changes).
+
+### API Routes
+
 ```
+POST  /api/orders           → OrderController@store   (creates order, validates stock, wraps in DB::transaction)
+GET   /api/products/{sku}   → ProductController@showBySku
+```
+
+`StoreOrderRequest` handles validation. Entire order creation (stock reduction + item creation) is wrapped in `DB::transaction()`.
+
+### Key Flows
+
+**Product Creation (Filament):**
+
+1. User submits form → Product created → `ProductObserver::created()` dispatches `NotifyProductWebhookJob` to n8n
+2. Spatie MediaLibrary fires `MediaHasBeenAddedEvent` → `SyncProductMediaToWhatsApp` listener dispatches `SyncProductToWhatsApp` with 3-second delay (ensures image is written before sync)
+
+**Product Update:**
+
+- Observer checks `wasChanged(['name', 'description', 'price', 'stock'])` → queues sync
+- Webhook dispatched only on `name`/`description` changes
+
+**Order Creation (API):**
+
+1. `StoreOrderRequest` validates input
+2. Controller verifies all products have sufficient stock
+3. `DB::transaction()`: reduce stock per item → create Order → create OrderItems
+
+**Order Cancellation:**
+
+- `CancelOrderAction::execute(Order)` calls `Order::restoreStock()` (transactional) then sets status to `Cancelled`
+- `Order::restoreStock()` dispatches `SyncProductsToWhatsApp` after restoring stock
+
+**Excel Import:**
+
+- `ProductsImport` (Laravel Excel) processes .xlsx/.csv in chunks of 100
+- Uses `updateOrCreate()` by SKU
+- Dispatches `ProcessProductImage` for image URLs (normalizes Google Drive share links to direct download)
+
+### Queue Jobs
+
+| Job                       | Purpose                                                                                             |
+| ------------------------- | --------------------------------------------------------------------------------------------------- |
+| `SyncProductToWhatsApp`   | Creates/updates single product in WhatsApp catalog                                                  |
+| `SyncProductsToWhatsApp`  | Bulk dispatcher — accepts `Collection<int, int>` of product IDs                                     |
+| `ProcessProductImage`     | Downloads and attaches image from URL, validates extension (jpg/jpeg/png/webp/gif)                  |
+| `NotifyProductWebhookJob` | Sends product events to n8n webhook at `https://n8n.hwa-company.com/webhook/joyeria-el-sol/product` |
+
+All jobs: `$tries = 3`, configurable backoff. Sync jobs use `updateQuietly()` to avoid observer recursion.
+
+### WhatsApp Integration (Saloon)
+
+- `app/Http/Integrations/WhatsApp/` — Saloon connector + request classes (`CreateProductRequest`, `UpdateProductRequest`, `DeleteProductRequest`, etc.)
+- `app/Services/WhatsAppCatalogService` — Business logic; converts price to cents, handles `WhatsAppApiException`
+- Credentials must exist in `Setting` for any sync to occur
+
+### Event-Driven Architecture
+
+- `ProductObserver` — Eloquent lifecycle events (created, updated, deleted); registered in `AppServiceProvider::boot()`
+- `SyncProductMediaToWhatsApp` listener — Listens to `MediaHasBeenAddedEvent`; determines `isUpdate` from existence of `whatsapp_product_id`
+
+### Filament Resources
+
+- **ProductResource** — CRUD, image via Spatie MediaLibrary, per-record actions: `add_stock`, `reduce_stock` (catches `InsufficientStockException`), `sync_whatsapp`; bulk: `bulk_add_stock`, `sync_all_whatsapp`; import action for Excel
+- **OrderResource** — create/edit with Repeater for items (selecting product auto-fills price and calculates subtotal via reactive fields); status shown as badge
+- **CustomerResource** — CRUD; includes `OrdersRelationManager`; table shows computed `orders_count`
+- **Settings page** — Singleton form for WhatsApp credentials and currency (MXN/USD)
+
+---
+
+<laravel-boost-guidelines>
+=== foundation rules ===
+
+# Laravel Boost Guidelines
+
+The Laravel Boost guidelines are specifically curated by Laravel maintainers for this application. These guidelines should be followed closely to ensure the best experience when building Laravel applications.
+
+## Foundational Context
+
+This application is a Laravel application and its main Laravel ecosystems package & versions are below. You are an expert with them all. Ensure you abide by these specific packages & versions.
+
+- php - 8.4.17
+- filament/filament (FILAMENT) - v4
+- laravel/framework (LARAVEL) - v12
+- laravel/horizon (HORIZON) - v5
+- laravel/prompts (PROMPTS) - v0
+- livewire/livewire (LIVEWIRE) - v3
+- laravel/mcp (MCP) - v0
+- laravel/pint (PINT) - v1
+- laravel/sail (SAIL) - v1
+- phpunit/phpunit (PHPUNIT) - v11
+- tailwindcss (TAILWINDCSS) - v4
+
+## Skills Activation
+
+This project has domain-specific skills available. You MUST activate the relevant skill whenever you work in that domain—don't wait until you're stuck.
+
+- `tailwindcss-development` — Styles applications using Tailwind CSS v4 utilities. Activates when adding styles, restyling components, working with gradients, spacing, layout, flex, grid, responsive design, dark mode, colors, typography, or borders; or when the user mentions CSS, styling, classes, Tailwind, restyle, hero section, cards, buttons, or any visual/UI changes.
+
+## Conventions
+
+- You must follow all existing code conventions used in this application. When creating or editing a file, check sibling files for the correct structure, approach, and naming.
+- Use descriptive names for variables and methods. For example, `isRegisteredForDiscounts`, not `discount()`.
+- Check for existing components to reuse before writing a new one.
+
+## Verification Scripts
+
+- Do not create verification scripts or tinker when tests cover that functionality and prove they work. Unit and feature tests are more important.
+
+## Application Structure & Architecture
+
+- Stick to existing directory structure; don't create new base folders without approval.
+- Do not change the application's dependencies without approval.
+
+## Frontend Bundling
+
+- If the user doesn't see a frontend change reflected in the UI, it could mean they need to run `npm run build`, `npm run dev`, or `composer run dev`. Ask them.
+
+## Documentation Files
+
+- You must only create documentation files if explicitly requested by the user.
+
+## Replies
+
+- Be concise in your explanations - focus on what's important rather than explaining obvious details.
+
+=== boost rules ===
+
+# Laravel Boost
+
+- Laravel Boost is an MCP server that comes with powerful tools designed specifically for this application. Use them.
+
+## Artisan
+
+- Use the `list-artisan-commands` tool when you need to call an Artisan command to double-check the available parameters.
+
+## URLs
+
+- Whenever you share a project URL with the user, you should use the `get-absolute-url` tool to ensure you're using the correct scheme, domain/IP, and port.
+
+## Tinker / Debugging
+
+- You should use the `tinker` tool when you need to execute PHP to debug code or query Eloquent models directly.
+- Use the `database-query` tool when you only need to read from the database.
+
+## Reading Browser Logs With the `browser-logs` Tool
+
+- You can read browser logs, errors, and exceptions using the `browser-logs` tool from Boost.
+- Only recent browser logs will be useful - ignore old logs.
+
+## Searching Documentation (Critically Important)
+
+- Boost comes with a powerful `search-docs` tool you should use before trying other approaches when working with Laravel or Laravel ecosystem packages. This tool automatically passes a list of installed packages and their versions to the remote Boost API, so it returns only version-specific documentation for the user's circumstance. You should pass an array of packages to filter on if you know you need docs for particular packages.
+- Search the documentation before making code changes to ensure we are taking the correct approach.
+- Use multiple, broad, simple, topic-based queries at once. For example: `['rate limiting', 'routing rate limiting', 'routing']`. The most relevant results will be returned first.
+- Do not add package names to queries; package information is already shared. For example, use `test resource table`, not `filament 4 test resource table`.
+
+### Available Search Syntax
+
+1. Simple Word Searches with auto-stemming - query=authentication - finds 'authenticate' and 'auth'.
+2. Multiple Words (AND Logic) - query=rate limit - finds knowledge containing both "rate" AND "limit".
+3. Quoted Phrases (Exact Position) - query="infinite scroll" - words must be adjacent and in that order.
+4. Mixed Queries - query=middleware "rate limit" - "middleware" AND exact phrase "rate limit".
+5. Multiple Queries - queries=["authentication", "middleware"] - ANY of these terms.
+
+=== php rules ===
+
+# PHP
+
+- Always use curly braces for control structures, even for single-line bodies.
+
+## Constructors
+
+- Use PHP 8 constructor property promotion in `__construct()`.
+    - <code-snippet>public function \_\_construct(public GitHub $github) { }</code-snippet>
+- Do not allow empty `__construct()` methods with zero parameters unless the constructor is private.
+
+## Type Declarations
+
+- Always use explicit return type declarations for methods and functions.
+- Use appropriate PHP type hints for method parameters.
+
+<code-snippet name="Explicit Return Types and Method Params" lang="php">
+protected function isAccessible(User $user, ?string $path = null): bool
+{
+    ...
+}
+</code-snippet>
+
+## Enums
+
+- Typically, keys in an Enum should be TitleCase. For example: `FavoritePerson`, `BestLake`, `Monthly`.
+
+## Comments
+
+- Prefer PHPDoc blocks over inline comments. Never use comments within the code itself unless the logic is exceptionally complex.
+
+## PHPDoc Blocks
+
+- Add useful array shape type definitions when appropriate.
+
+=== laravel/core rules ===
+
+# Do Things the Laravel Way
+
+- Use `php artisan make:` commands to create new files (i.e. migrations, controllers, models, etc.). You can list available Artisan commands using the `list-artisan-commands` tool.
+- If you're creating a generic PHP class, use `php artisan make:class`.
+- Pass `--no-interaction` to all Artisan commands to ensure they work without user input. You should also pass the correct `--options` to ensure correct behavior.
+
+## Database
+
+- Always use proper Eloquent relationship methods with return type hints. Prefer relationship methods over raw queries or manual joins.
+- Use Eloquent models and relationships before suggesting raw database queries.
+- Avoid `DB::`; prefer `Model::query()`. Generate code that leverages Laravel's ORM capabilities rather than bypassing them.
+- Generate code that prevents N+1 query problems by using eager loading.
+- Use Laravel's query builder for very complex database operations.
+
+### Model Creation
+
+- When creating new models, create useful factories and seeders for them too. Ask the user if they need any other things, using `list-artisan-commands` to check the available options to `php artisan make:model`.
+
+### APIs & Eloquent Resources
+
+- For APIs, default to using Eloquent API Resources and API versioning unless existing API routes do not, then you should follow existing application convention.
+
+## Controllers & Validation
+
+- Always create Form Request classes for validation rather than inline validation in controllers. Include both validation rules and custom error messages.
+- Check sibling Form Requests to see if the application uses array or string based validation rules.
+
+## Authentication & Authorization
+
+- Use Laravel's built-in authentication and authorization features (gates, policies, Sanctum, etc.).
+
+## URL Generation
+
+- When generating links to other pages, prefer named routes and the `route()` function.
+
+## Queues
+
+- Use queued jobs for time-consuming operations with the `ShouldQueue` interface.
+
+## Configuration
+
+- Use environment variables only in configuration files - never use the `env()` function directly outside of config files. Always use `config('app.name')`, not `env('APP_NAME')`.
 
 ## Testing
 
-```bash
-php artisan test --compact                              # All tests
-php artisan test --compact tests/Feature/SomeTest.php   # Single file
-php artisan test --compact --filter=test_method_name     # Single test
-```
+- When creating models for tests, use the factories for the models. Check if the factory has custom states that can be used before manually setting up the model.
+- Faker: Use methods such as `$this->faker->word()` or `fake()->randomDigit()`. Follow existing conventions whether to use `$this->faker` or `fake()`.
+- When creating tests, make use of `php artisan make:test [options] {name}` to create a feature test, and pass `--unit` to create a unit test. Most tests should be feature tests.
 
-- PHPUnit 11 (not Pest). Test DB: SQLite in-memory.
-- Feature tests extend `Tests\TestCase`; unit tests extend `PHPUnit\Framework\TestCase`.
-- Use `RefreshDatabase` trait for DB-dependent tests.
-- Test method naming: `test_snake_case_description` (not annotations).
-- Fake externals: `Http::fake()`, `Bus::fake()`, `Queue::fake()`.
-- Use model factories for test data: `Product::factory()->create([...])`.
+## Vite Error
 
-## Linting
+- If you receive an "Illuminate\Foundation\ViteException: Unable to locate file in Vite manifest" error, you can run `npm run build` or ask the user to run `npm run dev` or `composer run dev`.
 
-```bash
-vendor/bin/pint --dirty         # Format modified files only (run before finalizing)
-vendor/bin/pint                 # Format all files
-```
+=== laravel/v12 rules ===
 
-No custom `pint.json` -- uses the default Laravel preset (PSR-12).
+# Laravel 12
 
-## Code Style
+- CRITICAL: ALWAYS use `search-docs` tool for version-specific Laravel documentation and updated code examples.
+- Since Laravel 11, Laravel has a new streamlined file structure which this project uses.
 
-### PHP Formatting
-- PSR-12 (enforced by Laravel Pint).
-- 4-space indentation, UTF-8, LF line endings (`.editorconfig`).
-- Always use curly braces for control structures, even single-line.
-- Negation style: space after `!` -- write `! $value`, not `!$value`.
+## Laravel 12 Structure
 
-### Types & Declarations
-- Explicit return types and parameter types on all methods.
-- Use PHP 8 constructor property promotion with `readonly` where applicable:
-  ```php
-  public function __construct(private readonly string $accessToken) {}
-  ```
-- Nullable types with `?` prefix: `?string`, `?array`.
-- Use `never` return type for methods that always throw.
-- Model `casts()` method (Laravel 12 style), not `$casts` property:
-  ```php
-  protected function casts(): array
-  {
-      return ['price' => 'decimal:2', 'last_synced_at' => 'datetime'];
-  }
-  ```
+- In Laravel 12, middleware are no longer registered in `app/Http/Kernel.php`.
+- Middleware are configured declaratively in `bootstrap/app.php` using `Application::configure()->withMiddleware()`.
+- `bootstrap/app.php` is the file to register middleware, exceptions, and routing files.
+- `bootstrap/providers.php` contains application specific service providers.
+- The `app\Console\Kernel.php` file no longer exists; use `bootstrap/app.php` or `routes/console.php` for console configuration.
+- Console commands in `app/Console/Commands/` are automatically available and do not require manual registration.
 
-### PHPDoc
-- Use PHPDoc blocks over inline comments.
-- `@var list<string>` on `$fillable` and `$hidden` properties.
-- `@return array<string, mixed>` for array return generics.
-- `@throws` annotations on methods that throw exceptions.
-- Trait generics: `/** @use HasFactory<\Database\Factories\ProductFactory> */`
+## Database
 
-### Imports
-- Alphabetical order within the file, no blank-line grouping.
-- App namespace imports first, then framework/vendor imports (alphabetical).
-  ```php
-  use App\Jobs\NotifyProductWebhookJob;
-  use App\Models\Product;
-  use Illuminate\Support\Facades\Log;
-  ```
+- When modifying a column, the migration must include all of the attributes that were previously defined on the column. Otherwise, they will be dropped and lost.
+- Laravel 12 allows limiting eagerly loaded records natively, without external packages: `$query->latest()->limit(10);`.
 
-### Naming Conventions
-| Element         | Convention                        | Example                           |
-|-----------------|-----------------------------------|-----------------------------------|
-| Models          | PascalCase singular               | `Product`, `Setting`              |
-| Jobs            | PascalCase verb+noun              | `SyncProductToWhatsApp`           |
-| Observers       | `{Model}Observer`                 | `ProductObserver`                 |
-| Services        | `{Domain}Service`                 | `WhatsAppCatalogService`          |
-| Exceptions      | `{Domain}Exception`               | `WhatsAppApiException`            |
-| Filament Resources | `{Model}Resource` in subdirectory | `Products/ProductResource`     |
-| Migrations      | `YYYY_MM_DD_HHMMSS_snake_case`    | `create_products_table`           |
-| DB columns      | `snake_case`                      | `whatsapp_product_id`             |
-| Enum keys       | TitleCase                         | `FavoritePerson`, `Monthly`       |
-| Test methods    | `test_snake_case`                 | `test_job_sends_post_request`     |
+### Models
 
-### Error Handling
-- Try/catch with specific exception types (not bare `Exception`).
-- Guard clauses with early returns before main logic.
-- Log with structured context arrays: `Log::error('Failed sync', ['product_id' => $id])`.
-- Jobs: retry on non-final attempts, fail gracefully on final attempt.
+- Casts can and likely should be set in a `casts()` method on a model rather than the `$casts` property. Follow existing conventions from other models.
+
+=== pint/core rules ===
+
+# Laravel Pint Code Formatter
+
+- You must run `vendor/bin/pint --dirty` before finalizing changes to ensure your code matches the project's expected style.
+- Do not run `vendor/bin/pint --test`, simply run `vendor/bin/pint` to fix any formatting issues.
+
+=== phpunit/core rules ===
+
+# PHPUnit
+
+- This application uses PHPUnit for testing. All tests must be written as PHPUnit classes. Use `php artisan make:test --phpunit {name}` to create a new test.
+- If you see a test using "Pest", convert it to PHPUnit.
+- Every time a test has been updated, run that singular test.
+- When the tests relating to your feature are passing, ask the user if they would like to also run the entire test suite to make sure everything is still passing.
+- Tests should cover all happy paths, failure paths, and edge cases.
+- You must not remove any tests or test files from the tests directory without approval. These are not temporary or helper files; these are core to the application.
+
+## Running Tests
+
+- Run the minimal number of tests, using an appropriate filter, before finalizing.
+- To run all tests: `php artisan test --compact`.
+- To run all tests in a file: `php artisan test --compact tests/Feature/ExampleTest.php`.
+- To filter on a particular test name: `php artisan test --compact --filter=testName` (recommended after making a change to a related file).
+
+=== tailwindcss/core rules ===
+
+# Tailwind CSS
+
+- Always use existing Tailwind conventions; check project patterns before adding new ones.
+- IMPORTANT: Always use `search-docs` tool for version-specific Tailwind CSS documentation and updated code examples. Never rely on training data.
+- IMPORTANT: Activate `tailwindcss-development` every time you're working with a Tailwind CSS or styling-related task.
+
+=== filament/filament rules ===
+
+## Filament
+
+- Filament is used by this application. Follow existing conventions for how and where it's implemented.
+- Filament is a Server-Driven UI (SDUI) framework for Laravel that lets you define user interfaces in PHP using structured configuration objects. Built on Livewire, Alpine.js, and Tailwind CSS.
+- Use the `search-docs` tool for official documentation on Artisan commands, code examples, testing, relationships, and idiomatic practices.
+
+### Artisan
+
+- Use Filament-specific Artisan commands to create files. Find them with `list-artisan-commands` or `php artisan --help`.
+- Inspect required options and always pass `--no-interaction`.
 
 ### Patterns
-- Named arguments for clarity: `dispatch($product, isUpdate: true)`.
-- Prefer `Model::query()` over `DB::` facade.
-- Prevent N+1 with eager loading.
-- Create factories when creating new models.
-- Use Form Request classes for validation (not inline).
-- Use `config()` helper, never `env()` outside config files.
 
-## Architecture
+Use static `make()` methods to initialize components. Most configuration methods accept a `Closure` for dynamic values.
 
-### Key Directories
-```
-app/Filament/Resources/     # Filament CRUD resources (auto-discovered)
-app/Filament/Pages/         # Filament custom pages (auto-discovered)
-app/Http/Integrations/      # Saloon HTTP API connectors (WhatsApp)
-app/Jobs/                   # Queued jobs (webhook, sync, image processing)
-app/Models/                 # Eloquent models
-app/Observers/              # Model lifecycle observers
-app/Services/               # Business logic services
-plans/                      # Feature implementation plans (markdown)
-```
+Use `Get $get` to read other form field values for conditional logic:
 
-### Laravel 12 Structure
-- Middleware: `bootstrap/app.php` (not Kernel).
-- Providers: `bootstrap/providers.php`.
-- Routes: `routes/web.php` (minimal -- nearly everything is in Filament admin).
+<code-snippet name="Conditional form field" lang="php">
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Utilities\Get;
 
-### Filament v4
-- Panel config: `app/Providers/Filament/AdminPanelProvider.php` (path: `/admin`, color: Amber).
-- Form type hint is `Schema` (not `Form`): `public static function form(Schema $schema): Schema`.
-- Key namespaces:
-  - Fields: `Filament\Forms\Components\`
-  - Layout: `Filament\Schemas\Components\`
-  - Utilities: `Filament\Schemas\Components\Utilities\` (`Get`, `Set`)
-  - Actions: `Filament\Actions\`
-  - Icons: `Filament\Support\Icons\Heroicon` enum
-- Navigation icons use `Heroicon` enum: `Heroicon::OutlinedShoppingBag`.
-- Match expressions for conditional icon/color mapping.
-- Spatie MediaLibrary integration for file uploads.
+Select::make('type')
+->options(CompanyType::class)
+->required()
+->live(),
 
-### Migrations
-- Anonymous class syntax: `return new class extends Migration`.
-- Define both `up()` and `down()` with `:void` return type.
-- Use `->after('column')` for column placement in alter migrations.
-- Add explicit indexes where needed.
+TextInput::make('company_name')
+->required()
+->visible(fn (Get $get): bool => $get('type') === 'business'),
 
-### Queue Architecture
-- Redis-backed queues monitored by Laravel Horizon.
-- All external operations are queued (WhatsApp sync, webhooks, image processing, Excel import).
-- WhatsApp credentials stored in DB `settings` table (singleton pattern), not in config files.
+</code-snippet>
+
+Use `state()` with a `Closure` to compute derived column values:
+
+<code-snippet name="Computed table column" lang="php">
+use Filament\Tables\Columns\TextColumn;
+
+TextColumn::make('full_name')
+->state(fn (User $record): string => "{$record->first_name} {$record->last_name}"),
+
+</code-snippet>
+
+Actions encapsulate a button with optional modal form and logic:
+
+<code-snippet name="Action with modal form" lang="php">
+use Filament\Actions\Action;
+use Filament\Forms\Components\TextInput;
+
+Action::make('updateEmail')
+->form([
+TextInput::make('email')->email()->required(),
+])
+->action(fn (array $data, User $record): void => $record->update($data)),
+
+</code-snippet>
+
+### Testing
+
+Authenticate before testing panel functionality. Filament uses Livewire, so use `livewire()` or `Livewire::test()`:
+
+<code-snippet name="Filament Table Test" lang="php">
+    livewire(ListUsers::class)
+        ->assertCanSeeTableRecords($users)
+        ->searchTable($users->first()->name)
+        ->assertCanSeeTableRecords($users->take(1))
+        ->assertCanNotSeeTableRecords($users->skip(1));
+
+</code-snippet>
+
+<code-snippet name="Filament Create Resource Test" lang="php">
+    livewire(CreateUser::class)
+        ->fillForm([
+            'name' => 'Test',
+            'email' => 'test@example.com',
+        ])
+        ->call('create')
+        ->assertNotified()
+        ->assertRedirect();
+
+    assertDatabaseHas(User::class, [
+        'name' => 'Test',
+        'email' => 'test@example.com',
+    ]);
+
+</code-snippet>
+
+<code-snippet name="Testing Validation" lang="php">
+    livewire(CreateUser::class)
+        ->fillForm([
+            'name' => null,
+            'email' => 'invalid-email',
+        ])
+        ->call('create')
+        ->assertHasFormErrors([
+            'name' => 'required',
+            'email' => 'email',
+        ])
+        ->assertNotNotified();
+
+</code-snippet>
+
+<code-snippet name="Calling Actions" lang="php">
+    use Filament\Actions\DeleteAction;
+    use Filament\Actions\Testing\TestAction;
+
+    livewire(EditUser::class, ['record' => $user->id])
+        ->callAction(DeleteAction::class)
+        ->assertNotified()
+        ->assertRedirect();
+
+    livewire(ListUsers::class)
+        ->callAction(TestAction::make('promote')->table($user), [
+            'role' => 'admin',
+        ])
+        ->assertNotified();
+
+</code-snippet>
+
+### Common Mistakes
+
+**Commonly Incorrect Namespaces:**
+
+- Form fields (TextInput, Select, etc.): `Filament\Forms\Components\`
+- Infolist entries (for read-only views) (TextEntry, IconEntry, etc.): `Filament\Infolists\Components\`
+- Layout components (Grid, Section, Fieldset, Tabs, Wizard, etc.): `Filament\Schemas\Components\`
+- Schema utilities (Get, Set, etc.): `Filament\Schemas\Components\Utilities\`
+- Actions: `Filament\Actions\` (no `Filament\Tables\Actions\` etc.)
+- Icons: `Filament\Support\Icons\Heroicon` enum (e.g., `Heroicon::PencilSquare`)
+
+**Recent breaking changes to Filament:**
+
+- File visibility is `private` by default. Use `->visibility('public')` for public access.
+- `Grid`, `Section`, and `Fieldset` no longer span all columns by default.
+- `->actions([...])` is deprecated — use `->recordActions([...])` instead.
+- `->bulkActions([...])` is deprecated — use `->toolbarActions([BulkActionGroup::make([...])])` instead.
+- `->callTableAction('name', $record)` in tests is deprecated — use `->callAction(TestAction::make('name')->table($record))` instead.
+  </laravel-boost-guidelines>
