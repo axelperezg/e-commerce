@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\OrderStatus;
+use App\Jobs\SyncProductToWhatsApp;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -57,6 +58,11 @@ class Order extends Model
         DB::transaction(function (): void {
             $this->items()->with('product')->get()->each(function (OrderItem $item): void {
                 $item->product->addStock($item->quantity);
+
+                if ($item->product->whatsapp_product_id) {
+                    SyncProductToWhatsApp::dispatch($item->product, isUpdate: true)
+                        ->delay(now()->addSeconds(3));
+                }
             });
         });
     }
