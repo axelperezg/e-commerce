@@ -5,77 +5,113 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Common Commands
 
 ### Development
+
 - `composer run dev` - Start the development server (runs Laravel, Vite, Queue worker, and Pail logs concurrently)
 - `php artisan serve` - Start Laravel development server only
 - `npm run dev` - Start Vite development server only
 
 ### Building
+
 - `npm run build` - Build assets for production with Vite
 
 ### Testing
+
 - `php artisan test --compact` - Run all tests
 - `php artisan test --compact tests/Feature/ExampleTest.php` - Run tests in a specific file
 - `php artisan test --compact --filter=testName` - Run a specific test by name
 
 ### Code Quality
+
 - `vendor/bin/pint --dirty` - Run Laravel Pint on modified files (run before finalizing changes)
 - `vendor/bin/pint` - Run Laravel Pint on all files
 
 ### Setup
+
 - `composer run setup` - Initial project setup (install dependencies, create .env, generate key, migrate, build assets)
 
 ## Architecture Overview
 
-Product catalog management system for "Joyería El Sol" (jewelry store). Filament v4 admin panel that syncs products with WhatsApp Business catalogs via Facebook Graph API v23.0.
+E-commerce management system for "Joyería El Sol" (jewelry store). Filament v4 admin panel with order management, stock control, and WhatsApp Business catalog sync via Facebook Graph API v23.0. Exposes a REST API for external order placement.
 
 ### Core Models
 
-- **Product** — name, description, price, sku, stock. Uses Spatie MediaLibrary for single image (collection: `products`, disk: `public`). Tracks WhatsApp sync state via `whatsapp_product_id`, `sync_status` (pending/synced/failed), `sync_error_message`, `last_synced_at`.
+- **Product** — `name`, `description`, `price`, `sku`, `stock`. Uses Spatie MediaLibrary for single image (collection: `products`, disk: `public`). Tracks WhatsApp sync via `whatsapp_product_id`, `sync_status` (pending/synced/failed), `sync_error_message`, `last_synced_at`. Methods: `addStock()`, `reduceStock()`, `inStock()`, `hasStock()`.
+- **Customer** — `name`, `phone_number`. Has many Orders.
+- **Order** — `customer_id`, `status` (OrderStatus enum), address fields (`street_address`, `neighborhood`, `postal_code`, `location_reference`), `total`. Method: `restoreStock()` (transactional, called on cancellation).
+- **OrderItem** — `order_id`, `product_id`, `quantity`, `unit_price`, `subtotal`. Belongs to Order and Product.
 - **Setting** — Singleton for WhatsApp credentials (`access_token`, `catalog_id`, `waba_id`, `phone_number_id`, `currency`). Access via `Setting::instance()`.
 - **User** — Standard auth for Filament panel.
+
+### Enums
+
+- **OrderStatus** — String-backed: `Pending`, `Confirmed`, `Shipped`, `Delivered`, `Cancelled`. Methods: `label()` (Spanish), `color()` (Filament badge colors), `transitions()` (allowed state changes).
+
+### API Routes
+
+```
+POST  /api/orders           → OrderController@store   (creates order, validates stock, wraps in DB::transaction)
+GET   /api/products/{sku}   → ProductController@showBySku
+```
+
+`StoreOrderRequest` handles validation. Entire order creation (stock reduction + item creation) is wrapped in `DB::transaction()`.
 
 ### Key Flows
 
 **Product Creation (Filament):**
-1. User submits form → Product created in DB → `ProductObserver::created()` dispatches `NotifyProductWebhookJob` to n8n
-2. Spatie MediaLibrary uploads image → fires `MediaHasBeenAddedEvent` → `SyncProductMediaToWhatsApp` listener dispatches `SyncProductToWhatsApp` job (ensures image is available before sync)
+
+1. User submits form → Product created → `ProductObserver::created()` dispatches `NotifyProductWebhookJob` to n8n
+2. Spatie MediaLibrary fires `MediaHasBeenAddedEvent` → `SyncProductMediaToWhatsApp` listener dispatches `SyncProductToWhatsApp` with 3-second delay (ensures image is written before sync)
 
 **Product Update:**
-- Observer checks if WhatsApp-relevant fields changed (`name`, `description`, `price`, `stock`) → queues sync
-- Webhook notification only on `name`/`description` changes
+
+- Observer checks `wasChanged(['name', 'description', 'price', 'stock'])` → queues sync
+- Webhook dispatched only on `name`/`description` changes
+
+**Order Creation (API):**
+
+1. `StoreOrderRequest` validates input
+2. Controller verifies all products have sufficient stock
+3. `DB::transaction()`: reduce stock per item → create Order → create OrderItems
+
+**Order Cancellation:**
+
+- `CancelOrderAction::execute(Order)` calls `Order::restoreStock()` (transactional) then sets status to `Cancelled`
+- `Order::restoreStock()` dispatches `SyncProductsToWhatsApp` after restoring stock
 
 **Excel Import:**
+
 - `ProductsImport` (Laravel Excel) processes .xlsx/.csv in chunks of 100
-- Uses `updateOrCreate()` by SKU for upserts
-- Dispatches `ProcessProductImage` for image URLs (handles Google Drive URL normalization)
+- Uses `updateOrCreate()` by SKU
+- Dispatches `ProcessProductImage` for image URLs (normalizes Google Drive share links to direct download)
 
 ### Queue Jobs
 
-| Job | Purpose |
-|-----|---------|
-| `SyncProductToWhatsApp` | Creates/updates single product in WhatsApp catalog |
-| `SyncProductsToWhatsApp` | Bulk dispatcher for multiple products |
-| `ProcessProductImage` | Downloads and attaches image from URL to product |
-| `NotifyProductWebhookJob` | Sends product events to n8n webhook |
+| Job                       | Purpose                                                                                             |
+| ------------------------- | --------------------------------------------------------------------------------------------------- |
+| `SyncProductToWhatsApp`   | Creates/updates single product in WhatsApp catalog                                                  |
+| `SyncProductsToWhatsApp`  | Bulk dispatcher — accepts `Collection<int, int>` of product IDs                                     |
+| `ProcessProductImage`     | Downloads and attaches image from URL, validates extension (jpg/jpeg/png/webp/gif)                  |
+| `NotifyProductWebhookJob` | Sends product events to n8n webhook at `https://n8n.hwa-company.com/webhook/joyeria-el-sol/product` |
 
-All jobs use `$tries = 3` with backoff. Sync jobs use `updateQuietly()` to avoid re-triggering the Observer.
+All jobs: `$tries = 3`, configurable backoff. Sync jobs use `updateQuietly()` to avoid observer recursion.
 
 ### WhatsApp Integration (Saloon)
 
-- `app/Http/Integrations/WhatsApp/` — Saloon connector + request classes
-- `app/Services/WhatsAppCatalogService` — Business logic layer
+- `app/Http/Integrations/WhatsApp/` — Saloon connector + request classes (`CreateProductRequest`, `UpdateProductRequest`, `DeleteProductRequest`, etc.)
+- `app/Services/WhatsAppCatalogService` — Business logic; converts price to cents, handles `WhatsAppApiException`
 - Credentials must exist in `Setting` for any sync to occur
 
 ### Event-Driven Architecture
 
-- `ProductObserver` — Eloquent lifecycle events (created, updated, deleted)
-- `SyncProductMediaToWhatsApp` listener — Listens to `MediaHasBeenAddedEvent` for image-aware sync
-- Registered in `AppServiceProvider::boot()`
+- `ProductObserver` — Eloquent lifecycle events (created, updated, deleted); registered in `AppServiceProvider::boot()`
+- `SyncProductMediaToWhatsApp` listener — Listens to `MediaHasBeenAddedEvent`; determines `isUpdate` from existence of `whatsapp_product_id`
 
 ### Filament Resources
 
-- **ProductResource** — CRUD + import action + bulk "Sync to WhatsApp" action
-- **Settings page** — Singleton form for WhatsApp credentials and currency
+- **ProductResource** — CRUD, image via Spatie MediaLibrary, per-record actions: `add_stock`, `reduce_stock` (catches `InsufficientStockException`), `sync_whatsapp`; bulk: `bulk_add_stock`, `sync_all_whatsapp`; import action for Excel
+- **OrderResource** — create/edit with Repeater for items (selecting product auto-fills price and calculates subtotal via reactive fields); status shown as badge
+- **CustomerResource** — CRUD; includes `OrdersRelationManager`; table shows computed `orders_count`
+- **Settings page** — Singleton form for WhatsApp credentials and currency (MXN/USD)
 
 ---
 
@@ -183,7 +219,7 @@ This project has domain-specific skills available. You MUST activate the relevan
 ## Constructors
 
 - Use PHP 8 constructor property promotion in `__construct()`.
-    - <code-snippet>public function __construct(public GitHub $github) { }</code-snippet>
+    - <code-snippet>public function \_\_construct(public GitHub $github) { }</code-snippet>
 - Do not allow empty `__construct()` methods with zero parameters unless the constructor is private.
 
 ## Type Declarations
@@ -348,13 +384,13 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Utilities\Get;
 
 Select::make('type')
-    ->options(CompanyType::class)
-    ->required()
-    ->live(),
+->options(CompanyType::class)
+->required()
+->live(),
 
 TextInput::make('company_name')
-    ->required()
-    ->visible(fn (Get $get): bool => $get('type') === 'business'),
+->required()
+->visible(fn (Get $get): bool => $get('type') === 'business'),
 
 </code-snippet>
 
@@ -364,7 +400,7 @@ Use `state()` with a `Closure` to compute derived column values:
 use Filament\Tables\Columns\TextColumn;
 
 TextColumn::make('full_name')
-    ->state(fn (User $record): string => "{$record->first_name} {$record->last_name}"),
+->state(fn (User $record): string => "{$record->first_name} {$record->last_name}"),
 
 </code-snippet>
 
@@ -375,10 +411,10 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 
 Action::make('updateEmail')
-    ->form([
-        TextInput::make('email')->email()->required(),
-    ])
-    ->action(fn (array $data, User $record): void => $record->update($data)),
+->form([
+TextInput::make('email')->email()->required(),
+])
+->action(fn (array $data, User $record): void => $record->update($data)),
 
 </code-snippet>
 
@@ -447,6 +483,7 @@ Authenticate before testing panel functionality. Filament uses Livewire, so use 
 ### Common Mistakes
 
 **Commonly Incorrect Namespaces:**
+
 - Form fields (TextInput, Select, etc.): `Filament\Forms\Components\`
 - Infolist entries (for read-only views) (TextEntry, IconEntry, etc.): `Filament\Infolists\Components\`
 - Layout components (Grid, Section, Fieldset, Tabs, Wizard, etc.): `Filament\Schemas\Components\`
@@ -455,9 +492,10 @@ Authenticate before testing panel functionality. Filament uses Livewire, so use 
 - Icons: `Filament\Support\Icons\Heroicon` enum (e.g., `Heroicon::PencilSquare`)
 
 **Recent breaking changes to Filament:**
+
 - File visibility is `private` by default. Use `->visibility('public')` for public access.
 - `Grid`, `Section`, and `Fieldset` no longer span all columns by default.
 - `->actions([...])` is deprecated — use `->recordActions([...])` instead.
 - `->bulkActions([...])` is deprecated — use `->toolbarActions([BulkActionGroup::make([...])])` instead.
 - `->callTableAction('name', $record)` in tests is deprecated — use `->callAction(TestAction::make('name')->table($record))` instead.
-</laravel-boost-guidelines>
+  </laravel-boost-guidelines>
