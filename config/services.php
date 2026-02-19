@@ -35,4 +35,11 @@ return [
         ],
     ],
 
+    'n8n' => [
+        'webhooks' => [
+            'product' => env('N8N_WEBHOOK_PRODUCT', 'https://n8n.hwa-company.com/webhook/joyeria-el-sol/product'),
+            'gallery' => env('N8N_WEBHOOK_GALLERY', 'https://n8n.hwa-company.com/webhook/joyeria-sol/gallery'),
+        ],
+    ],
+
 ];

@@ -25,7 +25,7 @@ class NotifyProductWebhookJob implements ShouldQueue
     {
         $payload = $this->preparePayload();
 
-        $response = Http::post('https://n8n.hwa-company.com/webhook/joyeria-el-sol/product', $payload);
+        $response = Http::post(config('services.n8n.webhooks.product'), $payload);
 
         if ($response->successful()) {
             Log::info('Product webhook notification sent', [
