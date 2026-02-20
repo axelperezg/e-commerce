@@ -237,8 +237,8 @@ class OrderResource extends Resource
                     ->modalDescription('¿Estás seguro de que deseas cancelar esta orden? Esta acción no se puede deshacer.')
                     ->modalSubmitActionLabel('Sí, cancelar')
                     ->visible(fn (Order $record): bool => in_array(OrderStatus::Cancelled, $record->status->transitions()))
-                    ->action(function (Order $record, CancelOrderAction $action): void {
-                        $action->execute($record);
+                    ->action(function (Order $record): void {
+                        app(CancelOrderAction::class)->execute($record);
                         Notification::make()->title('Orden cancelada')->success()->send();
                     }),
                 EditAction::make(),
